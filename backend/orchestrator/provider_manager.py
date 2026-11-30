@@ -1014,6 +1014,25 @@ class ProviderManager:
             luecke_melden(next((m.content for m in reversed(messages) if m.role == "user"), ""))
         except Exception:  # noqa: BLE001
             pass
+        # 28.11.2026: Forschungslauf - neue Studien auch fuer die Cloud-Modelle
+        # (das lokale Modell bekommt sie ueber die Wissensbibliothek).
+        if not provider.settings.get("wissensbibliothek"):
+            try:
+                from backend.research.forschungslauf import forschungskontext
+
+                zusatz = forschungskontext(
+                    next((m.content for m in reversed(messages) if m.role == "user"), "")
+                )
+                if zusatz:
+                    if messages and messages[0].role == "system":
+                        messages = [
+                            ChatMessage(role="system", content=messages[0].content + "\n\n" + zusatz),
+                            *messages[1:],
+                        ]
+                    else:
+                        messages = [ChatMessage(role="system", content=zusatz), *messages]
+            except Exception:  # noqa: BLE001 - nie die Antwort verhindern
+                logger.debug("Forschungskontext nicht verfuegbar.", exc_info=True)
         settings = provider.settings
         recent = max(0, int(settings.get("recent_messages", 0) or 0))
         character_limit = max(

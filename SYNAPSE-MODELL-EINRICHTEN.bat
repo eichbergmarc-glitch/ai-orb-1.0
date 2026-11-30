@@ -18,7 +18,7 @@ REM Zuerst Version 2 suchen (v3 vom 22.11. schnitt im Test schlechter ab), sonst
 set "ORT="
 set "DATEI="
 set "BAUPLAN="
-for %%V in ("synapse-v2-Q4_K_M.gguf|Modelfile-v2" "synapse-Q4_K_M.gguf|Modelfile") do (
+for %%V in ("synapse-v4-Q4_K_M.gguf|Modelfile-v4" "synapse-v2-Q4_K_M.gguf|Modelfile-v2" "synapse-Q4_K_M.gguf|Modelfile") do (
   for /f "tokens=1,2 delims=|" %%A in (%%V) do (
     for %%D in ("%USERPROFILE%\Downloads" "%USERPROFILE%\Downloads\Synapse-Modell" "G:\Meine Ablage\Synapse-Modell" "G:\My Drive\Synapse-Modell" "%~dp0training\modell") do (
       if not defined ORT if exist "%%~D\%%A" (
@@ -30,7 +30,7 @@ for %%V in ("synapse-v2-Q4_K_M.gguf|Modelfile-v2" "synapse-Q4_K_M.gguf|Modelfile
   )
 )
 if not defined ORT (
-  echo   Weder synapse-v3-Q4_K_M.gguf, synapse-v2-Q4_K_M.gguf noch synapse-Q4_K_M.gguf wurde gefunden.
+  echo   Weder synapse-v4-Q4_K_M.gguf, synapse-v2-Q4_K_M.gguf noch synapse-Q4_K_M.gguf wurde gefunden.
   echo   Lade sie aus Google Drive, Ordner "Synapse-Modell", in deinen
   echo   Downloads-Ordner und starte diese Datei noch einmal.
   echo.

@@ -256,6 +256,14 @@ class Runtime:
                 haltestelle=str(self.config.get("alltag.haltestelle", "") or ""),
             )
             self.erinnerungen.briefing = self.tagesueberblick.erstellen
+            # 28.11.2026: Stellen-Waechter und Forschungslauf melden sich auf
+            # demselben Weg wie faellige Erinnerungen.
+            try:
+                from backend.research.melden import melder_setzen
+
+                melder_setzen(self._erinnerung_ansagen, lambda: getattr(self, "_loop", None))
+            except Exception:  # noqa: BLE001
+                logger.debug("Hinweis-Weg nicht angemeldet.", exc_info=True)
             self.tools.register_many(build_alltag_tools(self.erinnerungen, self.tagesueberblick))
         except Exception:  # noqa: BLE001 - ohne Alltagswerkzeuge laeuft der Orb weiter.
             logger.exception("Die Alltags-Werkzeuge liessen sich nicht anmelden.")
@@ -1350,6 +1358,14 @@ class Runtime:
             await self._verlauf_melden(
                 "orb", str(getattr(antwort, "response", "") or ""), quelle
             )
+            # 23.11.2026: Gute Cloud-Antworten als Lernstoff fuer das eigene Modell.
+            if not intern:
+                try:
+                    from backend.knowledge.trainingsdaten import sammeln
+
+                    sammeln(str(text), antwort)
+                except Exception:  # noqa: BLE001 - darf nie eine Antwort kosten
+                    logger.debug("Trainingsdaten: nicht gesammelt.", exc_info=True)
             return antwort
 
         self.cognitive.process = mitschreibend  # type: ignore[method-assign]

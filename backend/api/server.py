@@ -168,6 +168,12 @@ def build_router(runtime: Runtime) -> ApiRouter:
 
     router.get("/tidal/callback", tidal_callback)
 
+    # 27.11.2026: Der Themen-Browser - eine Seite, die sich selbst aktualisiert.
+    from backend.knowledge import themenbrowser
+
+    router.get("/themen", themenbrowser.seite_html)
+    router.get("/themen/stand", themenbrowser.stand)
+
     router.get("/health", health)
     router.get("/status", status)
     router.get("/config", config_view)
@@ -218,6 +224,20 @@ def build_router(runtime: Runtime) -> ApiRouter:
         return {"eintraege": verlauf.letzte(anzahl) if verlauf is not None else []}
 
     router.get("/chat/verlauf", chat_verlauf)
+    def anhang_hochladen(body: dict[str, Any]) -> dict[str, Any]:
+        """Eine im Chat angehaengte Datei entgegennehmen (23.11.2026)."""
+
+        from backend.knowledge import anhaenge
+
+        try:
+            pfad = anhaenge.speichern(str(body.get("name") or ""), str(body.get("daten") or ""))
+        except anhaenge.AnhangFehler as fehler:
+            return {"ok": False, "fehler": str(fehler)}
+        except Exception as fehler:  # noqa: BLE001
+            return {"ok": False, "fehler": f"Speichern ging nicht: {fehler}"}
+        return {"ok": True, "name": pfad.name, "pfad": str(pfad), "groesse": pfad.stat().st_size}
+
+    router.post("/anhang/hochladen", anhang_hochladen)
     router.post("/ask", ask)
     router.post("/conversation/end", end_conversation)
     router.get("/conversation/history", history)

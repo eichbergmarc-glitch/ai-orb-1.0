@@ -73,8 +73,38 @@ class OpenAITtsEngine(TtsEngine):
             f"gueltigen Schluessel in {self._api_key_env}."
         )
 
+    # 23.11.2026: Marc kann zwischen weiblicher und maennlicher Stimme waehlen.
+    # Die Wahl steht in data/voice/stimme_wahl.json und gilt sofort (ohne Neustart).
+    def _wahl(self) -> str:
+        try:
+            import json as _json
+
+            from backend.utils.paths import get_data_dir
+
+            datei = get_data_dir() / "voice" / "stimme_wahl.json"
+            if datei.exists():
+                return str(_json.loads(datei.read_text(encoding="utf-8")).get("art", "")).strip().lower()
+        except Exception:  # noqa: BLE001
+            pass
+        return str(self.option("stimme_art", "weiblich")).strip().lower()
+
+    def _aktuelle_stimme(self) -> str:
+        if self._wahl() == "maennlich":
+            return str(self.option("voice_maennlich", "cedar")).strip() or "cedar"
+        return self._voice
+
+    def _grundregie(self) -> str:
+        if self._wahl() == "maennlich":
+            eigene = " ".join(str(self.option("instructions_maennlich", "")).split()).strip()
+            if eigene:
+                return eigene
+            return (self._instructions.replace("eine kluge Frau", "ein kluger Mann")
+                    .replace("Mentorin und Professorin", "Mentor und Professor")
+                    .replace("Nachrichtensprecherin", "Nachrichtensprecher"))
+        return self._instructions
+
     def _regie(self, request: SpeechRequest) -> str:
-        teile = [self._instructions]
+        teile = [self._grundregie()]
         emotion = _EMOTION_REGIE.get(request.emotion.strip().lower(), "")
         if emotion:
             teile.append(emotion)
@@ -138,7 +168,7 @@ class OpenAITtsEngine(TtsEngine):
 
         payload = {
             "model": self._model,
-            "voice": request.voice.strip() or self._voice,
+            "voice": request.voice.strip() or self._aktuelle_stimme(),
             "input": request.text,
             "instructions": self._regie(request),
             "response_format": "wav",

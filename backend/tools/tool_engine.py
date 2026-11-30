@@ -152,16 +152,32 @@ def _kuendigt_nur_an(text: str) -> bool:
     knapp = " ".join(_MARKUP.sub(" ", str(text or "")).lower().split())
     if not knapp or len(knapp) > 400:
         return False
-    return any(wendung in knapp for wendung in _ANKUENDIGUNGEN)
+    return any(wendung in knapp for wendung in _ANKUENDIGUNGEN) or bool(_ANKUENDIGUNG_FREI.search(knapp))
+
+
+#: 23.11.2026: "Ich werde die Einleitung jetzt korrekt ins Buch einfuegen",
+#: "Ich korrigiere das sofort", "Ich passe die Einleitung jetzt an" - jede
+#: Form "ich <tue> ... jetzt/sofort/gleich", nicht nur feste Wendungen.
+_ANKUENDIGUNG_FREI = re.compile(
+    r"\bich (?:werde|will|möchte|moechte|füge|fuege|setze|korrigiere|öffne|oeffne|passe|lege|erstelle|"
+    r"schreibe|richte|mache|kümmere|kuemmere|bereite|ändere|aendere|verschiebe|trage|ergänze|ergaenze|"
+    r"aktualisiere|überarbeite|ueberarbeite|baue|starte|suche|hole|prüfe|pruefe|lade|rufe)\b"
+    r"[^.!?]{0,180}?\b(?:jetzt|sofort|gleich|direkt|nun|als nächstes|als naechstes)\b"
+    r"|\b(?:das|dies) (?:mache|erledige|korrigiere) ich (?:jetzt|sofort|gleich)\b"
+)
 
 
 #: "Ich habe die Punkte ins Inhaltsverzeichnis aufgenommen" - ohne dass in
 #: diesem Zug ein Werkzeug lief. Am 23.11.2026 sechs Mal behauptet, nichts
 #: davon war gespeichert. Gilt nur fuer Erledigungen mit Wirkung nach aussen.
 _ERLEDIGT = re.compile(
-    r"\b(ich )?(habe|hab)\b[^.!?]{0,80}?\b(gespeichert|angelegt|erstellt|eingefügt|eingefuegt|"
+    # 27.11.2026: laenger (Buchtitel in Anfuehrungszeichen sprengten 80 Zeichen) und mehr Verben -
+    # "Ich habe das Unterkapitel 6.2 ... jetzt ergaenzt" rutschte durch.
+    r"\b(ich )?(habe|hab)\b[^.!?]{0,200}?\b(gespeichert|angelegt|erstellt|eingefügt|eingefuegt|"
     r"aufgenommen|eingetragen|übernommen|uebernommen|hinzugefügt|hinzugefuegt|exportiert|"
-    r"geöffnet|geoeffnet|abgelegt|notiert|festgehalten|geschrieben|verschickt|gesendet)\b",
+    r"geöffnet|geoeffnet|abgelegt|notiert|festgehalten|geschrieben|verschickt|gesendet|"
+    r"ergänzt|ergaenzt|angepasst|aktualisiert|gelöscht|geloescht|entfernt|korrigiert|verschoben|"
+    r"überarbeitet|ueberarbeitet|geändert|geaendert|umgesetzt|erledigt|eingearbeitet)\b",
     re.I,
 )
 
@@ -592,7 +608,81 @@ def parse_tool_calls_mit_fehlern(
         seen.add(call.signature())
         calls.append(call)
 
+    # 29.11.2026: Kein Aufruf im Schema - vielleicht in Namensform geschrieben.
+    if not calls and not fehler:
+        for call in _namensaufrufe(text):
+            if call.signature() not in seen:
+                seen.add(call.signature())
+                calls.append(call)
+        if calls:
+            logger.info("Werkzeugaufruf in Namensform erkannt: %s", ", ".join(c.tool for c in calls))
+
     return calls, fehler
+
+
+#: 29.11.2026: Namen der angemeldeten Werkzeuge - fuer Aufrufe in Namensform.
+_BEKANNTE_WERKZEUGE: set[str] = set()
+
+_NAMENSFORM = re.compile(r"(?m)^[ \t>*`-]*([a-z][a-z0-9]*(?:_[a-z0-9]+)+)\s*(\(?\s*\{|\(|\s+[a-z_]+\s*=)")
+_SCHLUESSELWERT = re.compile(r'([a-z_][a-z0-9_]*)\s*=\s*(?:"((?:[^"\\]|\\.)*)"|\'((?:[^\'\\]|\\.)*)\'|([^\s,)]+))', re.S)
+
+
+def _namensaufrufe(text: str, bekannte: set[str] | None = None) -> list[ToolCall]:
+    """Aufrufe, die das Modell als Text statt im JSON-Schema schreibt (29.11.2026).
+
+    Gesehen im Betrieb - und deshalb ohne Werkzeug geblieben:
+        buch_anlegen{"titel":"Wie veraendert KI unsere Welt"}
+        kapitel_schreiben kapitel="Was ist Intelligenz" buch="..." text="..."
+    Erkannt wird nur ein ANGEMELDETER Werkzeugname am Zeilenanfang.
+    """
+
+    namen = bekannte if bekannte is not None else _BEKANNTE_WERKZEUGE
+    if not namen:
+        return []
+    aufrufe: list[ToolCall] = []
+    for treffer in _NAMENSFORM.finditer(str(text or "")):
+        name = treffer.group(1)
+        if name not in namen:
+            continue
+        rest = text[treffer.start(2):]
+        argumente: dict[str, Any] | None = None
+        if rest.lstrip("( \t").startswith("{"):
+            roh = rest[rest.index("{"):]
+            tiefe, ende = 0, -1
+            in_text, flucht = False, False
+            for i, z in enumerate(roh):
+                if flucht:
+                    flucht = False
+                    continue
+                if z == "\\":
+                    flucht = True
+                elif z == '"':
+                    in_text = not in_text
+                elif not in_text and z == "{":
+                    tiefe += 1
+                elif not in_text and z == "}":
+                    tiefe -= 1
+                    if tiefe == 0:
+                        ende = i + 1
+                        break
+            stueck = roh[:ende] if ende > 0 else roh
+            try:
+                argumente = json.loads(stueck)
+            except json.JSONDecodeError:
+                argumente = _json_reparieren(stueck)
+            if isinstance(argumente, dict) and isinstance(argumente.get("argumente"), dict):
+                argumente = argumente["argumente"]
+        else:
+            # key="wert" key2='wert' bis zur naechsten Werkzeugzeile
+            folgende = _NAMENSFORM.search(text, treffer.end())
+            abschnitt = text[treffer.end(1):folgende.start() if folgende else len(text)]
+            argumente = {}
+            for k in _SCHLUESSELWERT.finditer(abschnitt):
+                wert = k.group(2) if k.group(2) is not None else k.group(3) if k.group(3) is not None else k.group(4)
+                argumente[k.group(1)] = str(wert).replace('\\"', '"').replace("\\n", "\n")
+        if isinstance(argumente, dict) and argumente:
+            aufrufe.append(ToolCall(tool=name, arguments=argumente))
+    return aufrufe
 
 
 def parse_tool_calls(text: str) -> list[ToolCall]:
@@ -637,7 +727,24 @@ def strip_tool_calls(text: str) -> str:
         except json.JSONDecodeError:
             continue
 
-    return re.sub(r"\n{3,}", "\n\n", rest).strip()
+    return _ohne_vorrede(re.sub(r"\n{3,}", "\n\n", rest).strip())
+
+
+#: 23.11.2026: Marc will kein "Vorbeten" mehr ("Ich schaue jetzt nach ...,
+#: dann lege ich ... an, einen Moment"). Solche Saetze am ANFANG einer
+#: Antwort fallen weg, sofern danach noch echter Inhalt folgt.
+_VORREDE = re.compile(
+    r"^\s*(?:(?:ich werde|ich schaue|ich sehe (?:mal|kurz|nach)|ich lege|ich mache mich|ich kuemmere|ich kümmere|"
+    r"lass mich|lassen sie mich|zuerst (?:hole|schaue|lese|rufe)|ich hole|ich rufe|ich pruefe jetzt|ich prüfe jetzt|"
+    r"ich starte|ich beginne|einen (?:kleinen )?moment|moment bitte|okay,? ich|alles klar,? ich|gut,? ich)"
+    r"[^.!?\n]{0,220}[.!?…]+\s*)+",
+    re.I,
+)
+
+
+def _ohne_vorrede(text: str) -> str:
+    rest = _VORREDE.sub("", text, count=1)
+    return rest if len(rest.strip()) >= 25 else text
 
 
 #: Die Berechtigungen, bei denen ein Klang ertönt.
@@ -711,6 +818,10 @@ class ToolEngine:
         config = get_config()
 
         self._registry = registry
+        try:   # 29.11.2026: fuer Aufrufe in Namensform
+            _BEKANNTE_WERKZEUGE.update(registry.names())
+        except Exception:  # noqa: BLE001
+            pass
         self._security = security
         self._providers = provider_manager
         self._event_bus = event_bus
@@ -850,12 +961,24 @@ class ToolEngine:
                 "dateien_suchen", "datei_lesen", "datei_schreiben",
                 "datei_verwalten", "wissen_aus_datei",
             )
+        # 23.11.2026: Stimme waehlen (maennlich/weiblich).
+        if any(w in knapp for w in ("stimme", "männlich", "maennlich", "weiblich", "mann ", "frau ", "frauenstimme",
+                                    "männerstimme", "maennerstimme")):
+            dazu("stimme_wechseln")
+        # 23.11.2026: Im Chat angehaengte Dateien.
+        if any(w in knapp for w in ("anhang", "angehaengt", "angehängt", "hochgeladen", "datei", "dokument",
+                                    "pdf", "word", "excel", "tabelle", "bild", "foto", "brief")):
+            dazu("anhang_ansehen", "anhang_bearbeiten")
         # 23.11.2026: Buecher und Dokumente schreiben (OpenOffice), zitieren, Abbildungen.
         if any(w in knapp for w in (
             "buch", "kapitel", "notiz", "notier", "halt fest", "zitier", "zitat", "quelle",
             "literatur", "dokument", "openoffice", "libreoffice", "inhaltsverzeichnis",
             "manuskript", "aufsatz", "ausarbeit", "gliederung", "abbildung",
+            "unterkapitel", "abschnitt", "schreibstil", "stil", "rechtschreib", "korrektur",
+            "korrigier", "weiterschreib", "schreib mit mir", "texte", "untertitel", "titel",
+            "einleitung", "vorwort", "verschieb", "reihenfolge", "anfang", "am ende", "verzeichnis", "beleg", "titelbild", "cover", "umschlag", "hörbuch", "hoerbuch", "video", "youtube",
         )):
+            dazu("unterkapitel_vorbereiten", "schreibstil_lernen", "rechtschreibung_pruefen", "buch_aendern", "abschnitt_verfassen", "quellen_einarbeiten", "titelbild_erstellen", "hoerbuch_erstellen", "hoerbuch_aus_datei", "video_erstellen")
             dazu("buch_anlegen", "gliederung_setzen", "buch_uebersicht", "kapitel_schreiben", "kapitel_lesen",
                  "buch_notiz", "quelle_hinzufuegen", "literatur_suchen", "literatur_recherche", "buch_bild",
                  "buch_exportieren", "webseite_lesen", "internet_suchen", "bild_erzeugen",
@@ -875,6 +998,16 @@ class ToolEngine:
             "aufnehmen", "hugging", "gelernt", "weiterbild", "bild dich",
         )):
             dazu("wissen_erweitern", "wissen_bestand", "selbst_lernen", "webseite_lesen")
+        # 28.11.2026: Forschungslauf und Stellen-Waechter.
+        if any(w in knapp for w in (
+            "forschung", "studie", "studien", "wissenschaft", "erkenntnis", "lernlauf",
+            "neu gelernt", "neues gelernt", "was ist neu", "auf dem laufenden", "wissen aktuell",
+        )):
+            dazu("forschung_neues", "forschungslauf_starten")
+        if any(w in knapp for w in (
+            " stelle", " stellen", " job", "inserat", "bewerb", "stellensuche", "streetwork", "gassenarbeit",
+        )):
+            dazu("stellen_zeigen", "internet_suchen")
         # 22.11.2026: Open Knowledge Maps - Wissenskarte zur Fachliteratur.
         if any(w in knapp for w in (
             "wissenskarte", "knowledge map", "openknowledge", "open knowledge",
@@ -1420,7 +1553,9 @@ class ToolEngine:
                     verlangt = _ausdruecklich_verlangtes_werkzeug(
                         history, self._registry.names()
                     )
-                    kuendigt_an = _kuendigt_nur_an(text)
+                    # Lief der Auftrag schon vorab (Buch oeffnen, aendern ...), ist
+                    # "Ich oeffne dir das Buch jetzt" keine leere Ankuendigung.
+                    kuendigt_an = _kuendigt_nur_an(text) and not bereits
                     behauptet = _behauptet_erledigt(text)
                     if (
                         _klingt_nach_ausrede(text) or nennt_werkzeug or verlangt

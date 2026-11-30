@@ -119,6 +119,43 @@ class VoiceStatusTool(Tool):
         return ToolResult.success(text, **status)
 
 
+class StimmeWechselnTool(Tool):
+    """Waehlt zwischen weiblicher und maennlicher Sprechstimme (23.11.2026)."""
+
+    name = "stimme_wechseln"
+    description = (
+        "Wechselt Synapses Sprechstimme: art 'maennlich' oder 'weiblich'. Beide sprechen gleich lebendig "
+        "und dynamisch. Gilt sofort und bleibt gespeichert. Fuer 'nimm die maennliche Stimme', "
+        "'sprich wieder mit Frauenstimme'."
+    )
+    permission = "write_files"
+    parameters = (
+        ToolParameter("art", "string", "maennlich oder weiblich.", choices=("maennlich", "weiblich")),
+    )
+
+    def __init__(self, pipeline: Any = None) -> None:
+        self._pipeline = pipeline
+
+    async def execute(self, arguments: dict[str, Any]) -> ToolResult:
+        import json
+
+        from backend.utils.paths import get_data_dir
+
+        art = str(arguments.get("art") or "").strip().lower().replace("ä", "ae")
+        if art.startswith("m"):
+            art = "maennlich"
+        elif art.startswith("w") or art.startswith("f"):
+            art = "weiblich"
+        else:
+            return ToolResult.failure("Bitte 'maennlich' oder 'weiblich' angeben.")
+        ordner = get_data_dir() / "voice"
+        ordner.mkdir(parents=True, exist_ok=True)
+        (ordner / "stimme_wahl.json").write_text(json.dumps({"art": art}), encoding="utf-8")
+        return ToolResult.success(
+            f"Stimme gewechselt: ab sofort {'maennlich' if art == 'maennlich' else 'weiblich'}. "
+            "Sag Marc das in einem kurzen Satz - in der neuen Stimme.")
+
+
 def build_voice_tools(pipeline: Any) -> list[Tool]:
     """Stellt die Stimmwerkzeuge zusammen."""
 
@@ -126,4 +163,5 @@ def build_voice_tools(pipeline: Any) -> list[Tool]:
         LearnVoiceTool(pipeline),
         ForgetVoiceTool(pipeline),
         VoiceStatusTool(pipeline),
+        StimmeWechselnTool(pipeline),
     ]

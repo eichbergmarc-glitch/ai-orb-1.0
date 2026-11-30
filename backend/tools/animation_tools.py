@@ -196,6 +196,8 @@ _VORGABE: dict[str, float] = {
 #: Gesprochene Namen -> Darstellung (13.11.2026).
 _DARSTELLUNGEN = (
     # Zuerst: "Nebelkugel" soll den Nebel treffen, nicht die drei Kugeln (19.11.2026).
+    # 28.11.2026: "Atomes" - leuchtendes Knotennetz mit Lichtstraengen.
+    ("atome", ("atomes", "atoms", "atom", "atomen", "lichtnetz", "knotennetz", "synapsen")),
     ("nebel", ("nebel", "nebelkreis", "nebelkugel", "wolke", "openai", "chatgpt", "himmel")),
     ("drei_kugeln", ("kugel", "baell", "bäll", "bälle", "baelle", "drei", "rgb", "farbkugel")),
     ("synaptix", ("gehirn", "hirn", "synaptix", "neuron", "netz")),
@@ -241,7 +243,7 @@ def animationswunsch(text: str) -> str:
     stark = re.search(r"\bum\s*(?:schalt|stell)|\bwechs|\bschalte\b|\bstelle?\b.*\bum\b",
                       text, re.IGNORECASE)
     animation = re.search(r"animation|darstellung", text, re.IGNORECASE)
-    kugeln = re.search(r"kugel|bäll|baell|energie.?orb|nebel", text, re.IGNORECASE)
+    kugeln = re.search(r"kugel|bäll|baell|energie.?orb|nebel|atom", text, re.IGNORECASE)
     bitte = re.search(r"\b(zeig|will|möchte|moechte|nimm|aktivier|mach)", text, re.IGNORECASE)
     if stark or (bitte and (animation or kugeln)):
         return darstellung_aus(text)
@@ -279,12 +281,41 @@ def darstellung_schreiben(pfad: Path, darstellung: str) -> None:
     pfad.write_text("".join(zeilen), encoding="utf-8")
 
 
+def _konfigdateien() -> list[Path]:
+    """Alle config.yaml, die beim Animationswechsel stimmen muessen (28.11.2026).
+
+    Das Backend liest %APPDATA%\\ai-orb\\config.yaml, die Oberflaeche aber
+    die config.yaml im Programmordner (resources/app): Dort fehlt die
+    Kennung ``.installiert``, also laeuft sie "tragbar". Der Wechsel wurde
+    nur in die erste geschrieben - die Anzeige lud neu, las die zweite und
+    blieb beim alten Bild. Darum werden jetzt beide gesetzt.
+    """
+
+    pfade: list[Path] = []
+    try:
+        from backend.config import get_config
+
+        pfade.append(Path(getattr(get_config(), "_config_path")))
+    except Exception:  # noqa: BLE001
+        pass
+    pfade.append(get_project_root() / "config.yaml")
+    eindeutig: list[Path] = []
+    for pfad in pfade:
+        try:
+            if pfad.exists() and all(pfad.resolve() != p.resolve() for p in eindeutig):
+                eindeutig.append(pfad)
+        except OSError:
+            continue
+    return eindeutig
+
+
 class AnimationWechselnTool(Tool):
     """Wechselt die Darstellung des Orb (Kugeln, Gehirn, Energie, klassisch)."""
 
     name = "animation_wechseln"
     description = (
-        "Wechselt die ganze Animation des Orb: 'Nebel' (blauer Kreis mit ziehendem Nebel), 'drei Kugeln' (rot, gruen, blau, "
+        "Wechselt die ganze Animation des Orb: 'Atomes' (leuchtendes, lebendiges Knotennetz mit Lichtstraengen), "
+        "'Nebel' (blauer Kreis mit ziehendem Nebel), 'drei Kugeln' (rot, gruen, blau, "
         "verschmelzend), 'Gehirn' (Synaptix), 'Energie' (Energie-Orb mit Augen) "
         "oder 'klassisch'. Fuer 'wechsle zur Kugel-Animation', 'zeig das Gehirn' usw."
     )
@@ -301,19 +332,19 @@ class AnimationWechselnTool(Tool):
         ziel = darstellung_aus(str(arguments.get("darstellung", "")))
         if not ziel:
             return ToolResult.failure(
-                "Diese Animation kenne ich nicht. Es gibt: Nebel, drei Kugeln, Gehirn, Energie, klassisch."
+                "Diese Animation kenne ich nicht. Es gibt: Atomes, Nebel, drei Kugeln, Gehirn, Energie, klassisch."
             )
         from backend.config import get_config
 
         konfig = get_config()
-        pfad = Path(getattr(konfig, "_config_path", get_project_root() / "config.yaml"))
         try:
-            await asyncio.to_thread(darstellung_schreiben, pfad, ziel)
+            for pfad in _konfigdateien():
+                await asyncio.to_thread(darstellung_schreiben, pfad, ziel)
             konfig.reload()
         except Exception as fehler:  # noqa: BLE001
             return ToolResult.failure(f"Die Einstellung liess sich nicht schreiben: {fehler}")
         await self._bus.publish(NEU_LADEN, {"grund": "animation_wechseln"})
-        namen = {"nebel": "den Nebelkreis", "drei_kugeln": "die drei Kugeln", "synaptix": "das Gehirn",
+        namen = {"atome": "Atomes, das leuchtende Netz", "nebel": "den Nebelkreis", "drei_kugeln": "die drei Kugeln", "synaptix": "das Gehirn",
                  "energie": "den Energie-Orb", "klassisch": "die klassische Animation"}
         return ToolResult.success(f"Erledigt, ich zeige jetzt {namen[ziel]}.")
 

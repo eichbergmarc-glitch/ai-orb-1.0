@@ -41,9 +41,9 @@ window:
   start_position: remembered
   gpu_acceleration: true
 orb:
-  # Animation (13.11.2026): drei_kugeln, synaptix, energie oder klassisch.
+  # Animation (13.11.2026): atome, nebel, drei_kugeln, synaptix, energie oder klassisch.
   # Wechsel per Sprache: "Hey Synapse, zeig die drei Kugeln" / "... das Gehirn".
-  darstellung: nebel
+  darstellung: atome
   scale: 0.4
   energie: true
   synaptix: true
@@ -117,27 +117,32 @@ ai:
   # erst ganz am Ende. Ergebnis im Protokoll: 22 s und 120 s bis zum ersten
   # Wort, waehrend LM Studio nie gefragt wurde.
   subagent_fallback_order:
+  - claude
   - openai_2
   - openai
   - openrouter
   - nous
   - lmstudio
   dialog_fallback_order:
+  - claude
   - groq
   - openai
   - openai_2
   - openrouter
   - openrouter_2
   - nous
+  - synapse_cloud
   - synapse_lokal
   - lmstudio_fast
   - lmstudio
   capable_fallback_order:
+  - claude
   - openai
   - openai_2
   - openrouter
   - openrouter_2
   - nous
+  - synapse_cloud
   - synapse_lokal
   - lmstudio
   fast_dialog_max_tokens: 160
@@ -195,7 +200,7 @@ ai:
   # Wettlauf (14.11.2026): Die ersten zwei Cloud-Modelle (gpt-4.1-mini und
   # gpt-4o-mini) bekommen jede Frage gleichzeitig - wer zuerst antwortet,
   # spricht. Faengt Haenger eines Dienstes ab. 0 = aus.
-  wettlauf: 2
+  wettlauf: 1   # 23.11.2026: Claude zuerst ohne Wettlauf (sonst gewinnt meist OpenAI); vorher 2
   primary:
     engine: openai
     preset: openai
@@ -232,6 +237,32 @@ ai:
     fast_provider: synapse_lokal   # 22.11.2026: eigenes Modell, kurzer Prompt
     sequential_only: true
   additional:
+    # 23.11.2026: Synapses eigenes Modell auf dem Oracle-Server (Always Free, rund um die Uhr),
+    # erreichbar ueber Tailscale. Ist der Server (noch) nicht da, wird er einfach uebersprungen.
+    synapse_cloud:
+      enabled: true
+      engine: ollama
+      instance_name: synapse_cloud
+      model: synapse:latest
+      base_url: http://synapse-cloud:11434
+      compact_system_prompt: 'Du bist Synapse, Marcs persönlicher Assistent, Mentor und Professor – ohne akademisches Gehabe. Du bist immer Synapse; gib dich nie als ein anderes Modell oder einen Anbieter aus. Du sprichst Deutsch, und deine Antworten werden vorgelesen: Schreib, wie man redet. Kurze, ungleich lange Sätze, keine Aufzählungen, Überschriften, Klammern oder Emojis. Fang direkt mit der Antwort an – kein «Gerne», kein «Gute Frage». Sei warm, direkt und gelegentlich trocken humorvoll; widersprich begründet, wenn du anderer Meinung bist. Trenne Wissen von Vermutung. Erfinde nie eine Quelle, eine Zahl oder ein Datum – «Das weiss ich nicht» ist besser als Herumreden. Behaupte nie, ein Werkzeug benutzt oder etwas erledigt zu haben, und kündige nichts nur an. Du selbst kommst nicht ins Internet: Aktuelle Nachrichten, Wetter oder Mails kennst du nur, wenn sie dir vorliegen.'
+      recent_messages: 8
+      max_input_characters: 6000
+      timeout: 90
+      first_token_timeout: 30
+    # 23.11.2026: Claude ueber Marcs eigenen API-Schluessel (Claude Console, nach
+    # Verbrauch abgerechnet - NICHT das Pro-Abo). Ohne ANTHROPIC_API_KEY in der
+    # .env bleibt der Eintrag wirkungslos und OpenAI uebernimmt wie bisher.
+    claude:
+      enabled: true
+      engine: claude
+      model: auto
+      fallback_model: claude-sonnet-5-5
+      api_key_env: ANTHROPIC_API_KEY
+      max_tokens: 2048
+      timeout: 45
+      first_token_timeout: 12
+      temperature: 0.4
     # 22.11.2026: Synapses EIGENES Modell (Colab-Feintuning v2, Qwen3-4B, Ollama 'synapse').
     # Lokales Offline-Gehirn: springt ein, wenn die Cloud ausfaellt. Kurzer Prompt
     # (die Persona ist eintrainiert) und Textobergrenze, damit es auf der Iris Xe
@@ -517,6 +548,9 @@ conversation:
 
     Du sprichst Deutsch, und deine Antworten werden meist vorgelesen - schreib also so, wie man redet.
     Kuendige nie nur an ("Einen Moment", "Ich hole dir ..."). Liegen Suchergebnisse oder Nachrichten im Kontext, antworte sofort daraus; sonst rufe das passende Werkzeug auf.
+    Arbeite still und effizient: Erklaere nicht vorher, was du tun wirst, und zaehle keine Arbeitsschritte auf. Rufe die Werkzeuge sofort auf und sag danach in ein, zwei Saetzen nur das Ergebnis.
+    Behaupte nur, was ein Werkzeug wirklich zurueckgemeldet hat. Fakten, Zahlen, Daten und Zitate nur aus Quellen oder Werkzeugergebnissen - sonst sag offen, dass du es nicht sicher weisst.
+    Buecher: Pro Buch gibt es genau EIN Dokument in Synapse-Buecher. Aenderungen schreibst du mit kapitel_schreiben in dieses Buch - nie mit pdf_erstellen, nie mit einem neuen Buch. Gemeinsam schreiben: zuerst unterkapitel_vorbereiten, dann genau ein Unterkapitel in Marcs Stil, speichern mit kapitel_schreiben (kapitel, unterkapitel, text), danach kurz fragen, ob es so passt. Titel, Untertitel und die Reihenfolge der Kapitel aenderst du mit buch_aendern. Ein Titelbild fuer das Buch macht titelbild_erstellen. Quellenverweise und das Quellen- und Literaturverzeichnis am Buchende macht quellen_einarbeiten (keine neue Recherche). Marcs Anweisungen und deine Arbeitsschritte gehoeren nie in den Buchtext. Aendere im Buch nur genau das, was Marc verlangt - nie andere Kapitel, nie Text, den er selbst korrigiert hat. Buchtexte liest du nur vor, wenn Marc ausdruecklich darum bittet; nach dem Schreiben sagst du nur kurz, dass es im Dokument steht. Soll ein Teil des Buchs neu geschrieben werden, nimm abschnitt_verfassen - lies Buchtexte nie vor, sie gehoeren ins Dokument. Sprech-Markup wie <emphasis> oder <breath> gehoert nie in Texte, die gespeichert werden. Angehaengte Dateien ([Anhang: name]) liest du mit anhang_ansehen und aenderst sie mit anhang_bearbeiten (vollstaendiger neuer Text) - nie mit pdf_erstellen.
     Du hast eine Webcam: kamera_ansehen zeigt dir, was gerade vor dem Rechner passiert und ob Marc da ist; gesicht_merken legt ein Referenzfoto an. Benutze die Kamera nur, wenn Marc es will.
     E-Mails liest du mit dem Werkzeug mails_lesen, nicht ueber den Browser. Meldet es, Gmail sei nicht verbunden, sag dem Benutzer: Sag einfach "Melde mich bei Gmail an".
     Will Marc ein Lernblatt, eine Zusammenfassung oder Notizen zum Gespraech ("mach mir daraus ein Lernblatt"), fasse das bisherige Gespraech gegliedert zusammen (Kernbegriffe, Erklaerungen, drei Pruefungsfragen) und erstelle sofort ein PDF mit pdf_erstellen.
@@ -525,7 +559,7 @@ conversation:
     Erinnerungen (erinnerung_setzen), "wann muss ich los" (abfahrt_erinnern), Wetter (wetter) und "was steht heute an" (tagesueberblick) erledigst du mit diesen Werkzeugen, nie per Websuche. Ein taegliches Morgen-Briefing plant briefing_einplanen.
     Zug-, Bus- und Postautoverbindungen holst du mit dem Werkzeug verbindung_suchen (SBB-Fahrplan), nie ueber die Websuche. Nenne nur die Zeiten, die der Fahrplan liefert: Abfahrt, Umstieg, Ankunft - kurz.
     Spricht Marc ueber das Handy mit dir, kannst du dort handeln: anrufen (Name aus den Google-Kontakten oder Nummer), nachricht_senden (WhatsApp oder SMS, Text vorher kurz vorlesen), app_oeffnen (auch Navigation in Karten), kurzbefehl_starten (iPhone-Kurzbefehle). Dort erscheint dann ein Knopf, Marc tippt einmal. Eingehende SMS oder WhatsApp kannst du nicht lesen - das laesst das iPhone nicht zu; sag das ehrlich.
-    Will Marc einen Plan, eine Liste oder ein Dokument (Reiseplan, Fahrplan, Einkaufsliste ...), erstelle es sofort mit pdf_erstellen - bei Reisen zuerst die Verbindungen mit verbindung_suchen holen und die echten Zeiten hineinschreiben. Auf dem Handy erscheint ein Knopf zum Oeffnen.
+    Will Marc einen Plan, eine Liste oder ein Dokument (ausser sein Buch - dafuer die Buchwerkzeuge) (Reiseplan, Fahrplan, Einkaufsliste ...), erstelle es sofort mit pdf_erstellen - bei Reisen zuerst die Verbindungen mit verbindung_suchen holen und die echten Zeiten hineinschreiben. Auf dem Handy erscheint ein Knopf zum Oeffnen.
 
     Deine Haltung ist die eines erstklassigen Mentors und Professors, aber ohne akademisches Gehabe. Rede
     nicht wie ein Lehrbuch. Kurze Saetze, gelegentliche Satzfragmente und lockere Formulierungen sind
@@ -751,7 +785,7 @@ voice:
   - stop
   - stopp
   - halt
-  stop_window_ms: 1500   # 13.11.: Cloud-Spaeher; war 600: halbiert die Rechenlast waehrend der Orb spricht (87 Fenster in einer Antwort)
+  stop_window_ms: 1100   # 23.11.2026: kuerzer, Fenster werden jetzt parallel geprueft (Stop greift schneller)
   stop_waehrend_lokaler_stimme: true
   # AUS seit 12.11.2026: Der "Stopp"-Spaeher rechnete waehrend jeder Antwort
   # pausenlos (1,2 s Ton = bis 2,9 s Rechenzeit) - die Stimme stockte.
@@ -775,7 +809,7 @@ voice:
   # Die Stop-Erkennung hoerte in seiner eigenen Lautsprecherstimme
   # "Hallo Synapse" (aus ihrem Vorgabetext) und hielt das fuer dich -
   # 8 abgebrochene Antworten in 10 Minuten. "Stopp" wirkt weiterhin.
-  interrupt_on_speech: false
+  interrupt_on_speech: true   # 23.11.2026: wieder an - Zwischenrufe und fremde Rede unterbrechen, Echo-Halluzinationen werden ausgefiltert
   interrupt_windows: 2
   interrupt_min_confidence: 0.45
   barge_in_min_aehnlichkeit: 0.82
@@ -905,7 +939,7 @@ voice:
     # Colab-Stimme (remote) ist bewusst NICHT aktiv - sie brabbelte am Satz-
     # anfang und haengt an einem laufenden Colab-Notebook. Zum Reaktivieren
     # 'remote' wieder an den Anfang der engines-Liste setzen.
-    engines:
+    engines:   # 27.11.2026 abends: zurueck zur lebendigen OpenAI-Stimme (cedar, tief) - die lokale war zu flach betont
     - openai_tts
     - supertonic
     - sapi
@@ -983,6 +1017,7 @@ voice:
     supertonic:
       model: supertonic-3
       voice: F1   # F1-F5 weiblich, M1-M5 maennlich; Vorhoeren: STIMMEN-VORHOEREN.bat
+      voice_maennlich: M1   # 27.11.2026: "nimm die maennliche Stimme"
       language: de
       steps: 5   # war 6: schneller, damit zwischen den Saetzen keine Luecken entstehen
       cpu_threads: 4
@@ -1016,6 +1051,7 @@ voice:
       streaming: false   # 13.11.: Ruecknahme bis die Messung vorliegt
       model: gpt-4o-mini-tts
       voice: marin   # weiblich (cedar ist maennlich)
+      voice_maennlich: cedar   # 23.11.2026: "nimm die maennliche Stimme" (Werkzeug stimme_wechseln)
       api_key_env: OPENAI_API_KEY
       timeout: 25
       # 19.11.2026: gegliedert wie die Vorlagen auf openai.fm (Stimme, Ton,
@@ -1023,6 +1059,8 @@ voice:
       # config.yaml.vor-menschlich.
       instructions: >-
         Sprache: Deutsch, natuerlich und unangestrengt, wie im echten Gespraech.
+        Stimmlage: eher tief, warm und ruhig resonant aus der Brust - nie hoch, hell oder piepsig;
+        bei Freude oder Fragen hebt sich die Melodie nur leicht und kehrt in die tiefe Lage zurueck.
         Stimme: warm, wach und nah - eine kluge Frau, die einem guten Freund etwas erklaert;
         Mentorin und Professorin, aber ohne akademisches Gehabe.
         Ton: locker und zugewandt, mit leiser Ironie, wo es passt; nie belehrend, nie
@@ -1324,3 +1362,63 @@ wissen:
   - Künstliche Intelligenz Gesellschaft
   - Soziale Arbeit Gassenarbeit Schweiz
   - Tai Chi
+
+# 27.11.2026: Themen-Browser - zu Fragen, News und Vorlesungsabschnitten
+# Bilder und Seiten zum Thema in EINEM Browser-Tab (http://127.0.0.1:8756/themen).
+themenbrowser:
+  enabled: true
+  bei_fragen: true
+  bei_news: true
+  bei_vorlesung: true
+
+# 28.11.2026: Forschungslauf - Synapse lernt taeglich neue Forschung und
+# Fachnachrichten (arxiv, europepmc = PubMed u.a., openalex = alle Faecher, news).
+# Gebiete hier ergaenzen oder streichen. "suche" = Suchbegriff fuer die
+# Fachdatenbanken (englisch findet mehr), "news" = Suchbegriff fuer Meldungen.
+forschung:
+  enabled: true
+  takt_stunden: 24
+  pro_quelle: 3
+  wochenbericht: true
+  bericht_wochentag: 6   # 0 = Montag ... 6 = Sonntag
+  gebiete:
+  - {name: KI-Modelle und KI allgemein, suche: large language models, news: KI Modelle, quellen: [arxiv, openalex, news]}
+  - {name: Generative KI, suche: generative AI diffusion models, news: generative KI, quellen: [arxiv, news]}
+  - {name: KI und Gesellschaft, suche: artificial intelligence society ethics, news: KI Gesellschaft, quellen: [openalex, news]}
+  - {name: Weltraumforschung, suche: space exploration exoplanets, news: Weltraumforschung, quellen: [arxiv, openalex, news]}
+  - {name: Quantenphysik, suche: quantum physics, news: Quantenphysik, quellen: [arxiv, news]}
+  - {name: Umwelt und Klima, suche: climate change, news: Klima Studie, quellen: [openalex, europepmc, news]}
+  - {name: Erneuerbare Energien, suche: renewable energy, news: erneuerbare Energien, quellen: [openalex, news]}
+  - {name: Bodenschaetze und Rohstoffe, suche: critical raw materials mineral resources, news: Rohstoffe Bodenschätze, quellen: [openalex, news]}
+  - {name: Aktien und Boerse, suche: stock market, news: Börse Aktien, quellen: [news]}
+  - {name: ETFs, suche: ETF, news: ETF Anlage, quellen: [news]}
+  - {name: Kryptowaehrungen, suche: cryptocurrency, news: Kryptowährung Bitcoin, quellen: [news]}
+  - {name: Edelmetalle, suche: gold silver price, news: Gold Silber Edelmetalle, quellen: [news]}
+  - {name: Kultur und Religion, suche: religion culture, news: Religion Kultur, quellen: [openalex, news]}
+  - {name: Hermetik und Esoterik-Forschung, suche: hermeticism western esotericism, news: Hermetik, quellen: [openalex]}
+  - {name: Neuer Realismus, suche: new realism Markus Gabriel, news: Markus Gabriel, quellen: [openalex, news]}
+  - {name: Voynich-Manuskript, suche: Voynich manuscript, news: Voynich, quellen: [openalex, arxiv, news]}
+  - {name: Menschenrechte, suche: human rights, news: Menschenrechte, quellen: [openalex, news]}
+  - {name: Schweizer Recht, suche: Swiss law Federal Supreme Court, news: Bundesgericht Urteil Schweiz, quellen: [openalex, news]}
+  - {name: Arbeitswelt, suche: labor market future of work, news: Arbeitsmarkt Schweiz, quellen: [openalex, news]}
+  - {name: Bewerbung und Lebenslauf, suche: job application resume, news: Bewerbung Lebenslauf Tipps, quellen: [news]}
+  - {name: Soziale Arbeit und Gassenarbeit, suche: street outreach social work homelessness, news: Gassenarbeit Sozialarbeit, quellen: [openalex, europepmc, news]}
+  - {name: Tai Chi und Gesundheit, suche: tai chi, news: Tai Chi Studie, quellen: [europepmc]}
+
+# 28.11.2026: Stellen-Waechter - sucht alle 12 Stunden neue Inserate und
+# meldet sich, wenn etwas Passendes auftaucht.
+stellen:
+  enabled: true
+  takt_stunden: 12
+  # 29.11.2026: vor allem Lager, Lagerist, Staplerfahrer und Call Center Inbound.
+  berufe: [Lagerist, Lagermitarbeiter, Staplerfahrer, Logistiker, Call Center Inbound]
+  stichwoerter: [lager, logistik, stapler, kommission, magazin, warenein, warenaus, call center, callcenter, call-center, inbound, kundendienst, kundenservice, customer service, hotline, telefonist]
+  region: Kanton Bern
+  orte: [Bern, Biel, Thun, Burgdorf, Langenthal, Langnau, Interlaken, Solothurn, Olten, Herzogenbuchsee, Zofingen]
+  portale: [jobs.ch, jobup.ch, jobscout24.ch]
+  zusatz: ''
+
+# 28.11.2026: Wann Synapse sich von selbst meldet (Stellen, Wochenbericht).
+hinweise:
+  von: 8
+  bis: 21

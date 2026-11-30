@@ -153,6 +153,11 @@ _BEFEHLSSTAEMME = frozenset((
     # Deutschen ("Ja, bitte, tu das" fiel durch); die uebrigen tragen
     # den Wir-Imperativ ("Fangen wir an", "Schauen wir uns das an").
     "tu", "fang", "schau", "geh", "beginn", "send", "schick", "notier",
+    # 23.11.2026: "Ergaenze den Text mit Quellenverweisen" fiel durch.
+    "ergänz", "ergaenz", "überarbeit", "ueberarbeit", "verfass", "formulier", "zitier",
+    "generier", "erzeug", "zeichn", "mal", "gestalt", "entwirf", "verbesser", "kürz",
+    "kuerz", "pass", "füll", "fuell", "nummerier", "sortier", "exportier", "druck",
+    "überprüf", "ueberpruef", "kontrollier", "lad", "teil", "ersetz",
 ))
 
 #: Steuerworte, die als ganzer Teilsatz ein Befehl sind.
@@ -250,7 +255,7 @@ _ANDERE_ADRESSATEN = (
     " ihr seid", " ihr habt", " ihr macht", " ihr könnt", " ihr koennt",
     " wir haben", " wir machen", " wir sind", " wir müssen", " wir muessen",
     " sie haben ", " sie sind ", " euch ", " euer ", " eure ",
-    " schatz ", " mama", " papa", " liebling",
+    " schatz ", " mama", " papa", " liebling", " romy ",
 )
 
 #: Reines Gesprächsfüllsel: höflich, aber ohne Auftrag und ohne Frage.
@@ -486,6 +491,12 @@ def einschaetzen(
             0.85,
         )
 
+    # 1b. 27.11.2026: Whisper-Halluzinationen bei Stille/Musik ("Sous-titrage
+    #     Societe Radio-Canada", "Untertitel im Auftrag des ZDF", "Vielen Dank fuers Zuschauen").
+    if re.search(r"sous-titrage|radio-canada|untertitel (?:im auftrag|der amara|von stephanie)|"
+                 r"amara\.org|f(ü|ue)rs zuschauen|thanks for watching", klein):
+        return Richtung("hintergrund", "Erkennungs-Halluzination (Stille oder Musik)", 0.95)
+
     # 2. Zerfallene Sprache ist kein Gespraech mit jemandem.
     if _ist_geplapper(knapp):
         return Richtung("hintergrund", "Wortschleife ohne Inhalt", 0.9)
@@ -548,6 +559,24 @@ def einschaetzen(
     #    verstanden wurde. Fragen stellt man einem Gegenueber.
     if ist_frage and sicherheit >= schwelle:
         return Richtung("an_mich", "Frage bei klarer Erkennung", 0.7)
+
+    # 7b. 23.11.2026: "Zwischen Fortschritt, Verantwortung und Hoffnung ist
+    #     der Untertitel. Er kommt nach dem Titel ins Buch, bitte." wurde als
+    #     "nicht an mich gerichtet" verworfen. Ein klar verstandenes "bitte"
+    #     oder eine Anweisung zum gemeinsamen Buch ist ein Auftrag.
+    if sicherheit >= schwelle:
+        if " bitte " in klein:
+            return Richtung("an_mich", "höfliche Bitte bei klarer Erkennung", 0.7)
+        buchwort = any(w in klein for w in (
+            " buch", " kapitel", "untertitel", " einleitung", " inhaltsverzeichnis", " dokument",
+            " gliederung", " vorwort", " literatur",
+        ))
+        anweisung = any(w in klein for w in (
+            " soll ", " sollte ", " muss ", " kommt ", " gehört ", " gehoert ", " ist der ", " ist die ",
+            " heisst ", " heißt ", " an den anfang", " ans ende", " nach vorne", " verschieb",
+        ))
+        if buchwort and anweisung:
+            return Richtung("an_mich", "Anweisung zum Buch bei klarer Erkennung", 0.7)
 
     # 8. Alles Uebrige: Es fehlt jedes Zeichen einer Anrede.
     if sicherheit < schwelle:

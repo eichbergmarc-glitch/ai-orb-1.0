@@ -223,9 +223,18 @@ class ReadFileTool(Tool):
                 return ToolResult.failure(
                     f"Die Datei ist mit {size / 1024 / 1024:.1f} MB zu groß zum Vorlesen."
                 )
-            content = path.read_text(encoding="utf-8", errors="replace")
+            # 29.11.2026: Dokumente (odt, docx, pdf, xlsx ...) als Text lesen statt
+            # als Zip-Bytes - vorher kam bei einem .odt nur "PK..." an.
+            if path.suffix.lower() in (".odt", ".docx", ".rtf", ".pdf", ".xlsx", ".xlsm"):
+                from backend.knowledge.anhaenge import lesen as _dokument_lesen
+
+                content = await asyncio.to_thread(_dokument_lesen, path, hoechstens=limit + 1)
+            else:
+                content = path.read_text(encoding="utf-8", errors="replace")
         except OSError as error:
             return ToolResult.failure(f"Die Datei ließ sich nicht lesen: {error}")
+        except Exception as error:  # noqa: BLE001
+            return ToolResult.failure(f"Das Dokument ließ sich nicht lesen: {error}")
 
         truncated = len(content) > limit
         if truncated:
@@ -599,8 +608,10 @@ def build_standard_tools(
         OpenInBrowserTool(desktop),
         WissenskarteTool(desktop),   # 22.11.2026: Open Knowledge Maps
         *__import__("backend.tools.wissen_tools", fromlist=["x"]).build_wissen_tools(),
+        *__import__("backend.tools.forschung_tools", fromlist=["x"]).build_forschung_tools(),   # 28.11.2026
         *__import__("backend.tools.sunrise_tools", fromlist=["x"]).build_sunrise_tools(desktop),
         *__import__("backend.tools.buch_tools", fromlist=["x"]).build_buch_tools(),   # 23.11.2026: Buecher schreiben
+        *__import__("backend.tools.anhang_tools", fromlist=["x"]).build_anhang_tools(),   # 23.11.2026: Dateien im Chat
         # `wissen_aneignen` stand frueher hier und legte nur die
         # Trefferzeile der Suchmaschine ab. Es liegt jetzt in
         # backend/tools/learning_tools.py und speichert die Substanz.

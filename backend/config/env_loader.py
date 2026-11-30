@@ -108,6 +108,23 @@ def load_env_file(path: Path | None = None, *, override: bool = False) -> list[s
         os.environ[key] = value
         applied.append(key)
 
+    # 27.11.2026: Marc hatte ANTHROPIC_API_KEY in die .env im PROJEKTORDNER
+    # eingetragen, gelesen wurde aber nur die im Benutzerordner (AppData) -
+    # Claude blieb deshalb aus. Fehlende Schluessel werden jetzt aus der
+    # anderen .env ergaenzt (nur ergaenzt, nie ueberschrieben, nichts geschrieben).
+    if path is None:
+        try:
+            from backend.utils.paths import get_project_root
+
+            zweite = get_project_root() / ".env"
+            if zweite.is_file() and zweite.resolve() != env_path.resolve():
+                for key, value in parse_env_text(zweite.read_text(encoding="utf-8")).items():
+                    if value and not os.environ.get(key):
+                        os.environ[key] = value
+                        applied.append(key)
+        except Exception as error:  # noqa: BLE001
+            logger.debug("Zweite .env nicht lesbar: %s", error)
+
     if applied:
         # Die Namen werden protokolliert, die Werte selbstverständlich nicht.
         logger.info("Aus .env übernommen: %s", ", ".join(sorted(applied)))

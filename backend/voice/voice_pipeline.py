@@ -1285,14 +1285,19 @@ class VoicePipeline:
             window.unlink(missing_ok=True)
             return
 
-        if self._stop_check_busy:
+        # 23.11.2026: Bis zu drei Hoerfenster GLEICHZEITIG pruefen. Vorher lief
+        # immer nur eines; die Cloud braucht 1-2 s je Fenster, also fielen
+        # Fenster weg - und mit ihnen Marcs "Stop" (er musste es fuenfmal sagen).
+        laeufe = getattr(self, "_stop_laeufe", 0)
+        if laeufe >= 3:
             veraltet = self._pending_stop_window
             self._pending_stop_window = window
             if veraltet is not None and veraltet != window:
                 veraltet.unlink(missing_ok=True)
             return
 
-        self._stop_check_busy = True
+        self._stop_laeufe = laeufe + 1
+        self._stop_check_busy = self._stop_laeufe >= 3
         try:
             aktuell: Path | None = window
             while aktuell is not None:
@@ -1400,6 +1405,16 @@ class VoicePipeline:
                         sicher = (
                             transcript.confidence >= self._fremd_mindestsicherheit
                         )
+                        # 23.11.2026: Ein klarer Zwischenruf ("Nein, warte",
+                        # "Synapse, hoer auf") unterbricht sofort - nicht erst
+                        # nach zwei Fenstern.
+                        if sicher and self._ist_zwischenruf(transcript.text):
+                            logger.info(
+                                "Zwischenruf erkannt (%r) – die Sprachausgabe wird beendet.",
+                                transcript.text[:60],
+                            )
+                            self.interrupt()
+                            return
                         if sicher and self._ist_fremde_rede(transcript.text):
                             self._fremd_folge += 1
                         else:
@@ -1434,11 +1449,13 @@ class VoicePipeline:
                 aktuell = self._pending_stop_window
                 self._pending_stop_window = None
         finally:
-            self._stop_check_busy = False
-            rest = self._pending_stop_window
-            self._pending_stop_window = None
-            if rest is not None:
-                rest.unlink(missing_ok=True)
+            self._stop_laeufe = max(0, getattr(self, "_stop_laeufe", 1) - 1)
+            self._stop_check_busy = self._stop_laeufe >= 3
+            if self._stop_laeufe == 0:
+                rest = self._pending_stop_window
+                self._pending_stop_window = None
+                if rest is not None:
+                    rest.unlink(missing_ok=True)
 
     def _on_utterance(self, path: Path, duration: float) -> None:
         """Wird vom Aufnahme-Thread für jede erkannte Äußerung aufgerufen.
@@ -1653,6 +1670,9 @@ class VoicePipeline:
                             for anklang in (
                                 "synap", "sinap", "zynap", "cynap", "sünap",
                                 "sunap", "napse", "synab",
+                                # 27.11.2026: "Synapse, erstelle ..." kam als
+                                # "Sind Sie aus dem ersten Kapitel ..." an.
+                                "sind sie", "sin sie", "sie nap", "sinn ab", "zin ab",
                             )
                         )
                         or "hallo" in klein
@@ -1676,6 +1696,9 @@ class VoicePipeline:
                                     "sag mir", "wie ", "was ", "wer ", "wann ", "wo ",
                                     "bitte", "kannst du", "abends", "alles in",
                                     "napse", "abse", "sinn", "synn",
+                                    "kapitel", "buch", "video", "hörbuch", "hoerbuch",
+                                    "erstell", "schreib", "lies ", "lös", "loes", "ändere",
+                                    "aendere", "füge", "fuege", "titelbild", "quellen",
                                 )
                             )
                         )
@@ -3726,13 +3749,69 @@ class VoicePipeline:
 
     @staticmethod
     def _woerter(text: str) -> set[str]:
-        """Zerlegt einen Text in vergleichbare Woerter."""
+        """Zerlegt einen Text in vergleichbare Woerter.
 
-        return {
-            wort.strip(".,!?;:\u201e\u201c\"'()").lower()
-            for wort in text.split()
-            if len(wort.strip(".,!?;:\u201e\u201c\"'()")) >= 4
-        }
+        28.11.2026: Echo - Sprechmarken (<breath>, <emphasis>) fallen weg,
+        und zusammengesetzte Woerter mit Bindestrich zaehlen auch mit ihren
+        Teilen. "Black-Friday-Verkaeufe" gesprochen kam als
+        "Freitag-Verkaeufe" zurueck und galt als fremd - der Orb brach ab.
+        """
+
+        sauber = re.sub(r"<[^>]*>", " ", str(text or ""))
+        zeichen = ".,!?;:\u201e\u201c\u201d\u00ab\u00bb\"'()"
+        ergebnis: set[str] = set()
+        for roh in sauber.split():
+            wort = roh.strip(zeichen).lower()
+            if len(wort) >= 4:
+                ergebnis.add(wort)
+            if "-" in wort:
+                ergebnis.update(teil for teil in wort.split("-") if len(teil) >= 4)
+        return ergebnis
+
+    #: 23.11.2026: Was die Erkennung im Echo der eigenen Stimme gern
+    #: ERFINDET (Whisper-Halluzinationen und der Vorgabetext) - nie ein
+    #: Zwischenruf. Genau das hatte den Orb am 06.11. sich selbst
+    #: unterbrechen lassen.
+    _HALLUZINATIONEN = (
+        "vielen dank", "danke", "danke schoen", "danke schön", "hallo synapse", "hey synapse",
+        "untertitel", "untertitelung", "copyright", "tschuess", "tschüss", "bis zum naechsten mal",
+        "bis zum nächsten mal", "danke fuers zuschauen", "danke fürs zuschauen", "amara",
+    )
+    _ZWISCHENRUFE = re.compile(
+        r"\b(nein|warte|wart mal|halt stop|moment mal|hoer auf|hör auf|hoer mal|hör mal|sei still|"
+        r"ruhe|genug|aufhoeren|aufhören|unterbrich|nicht weiter|falsch|stopp?)\b",
+        re.I,
+    )
+
+    def _nur_halluzination(self, text: str) -> bool:
+        sauber = " ".join(re.sub(r"[^\wäöüß ]", " ", str(text or "").lower()).split())
+        if not sauber:
+            return True
+        # Fremde Schriften (chinesisch, kyrillisch ...) oder vietnamesische
+        # Zeichen tauchen nur im verhoerten Echo auf.
+        if re.search(r"[^\x00-\u024f\s]", str(text)):
+            return True
+        woerter = sauber.split()
+        englisch = {"the", "is", "not", "that", "and", "you", "this", "it", "of", "to", "i", "a", "what",
+                    "thank", "thanks", "for", "watching", "email", "are", "be", "my", "your"}
+        if len(woerter) >= 2 and sum(w in englisch for w in woerter) / len(woerter) >= 0.4:
+            return True   # Marc spricht Deutsch - Englisches ist verhoertes Echo
+        for h in self._HALLUZINATIONEN:
+            sauber = sauber.replace(h, " ")
+        return len(sauber.split()) == 0
+
+    def _ist_zwischenruf(self, text: str) -> bool:
+        """Ein kurzes, eindeutiges Wort, das der Orb selbst gerade NICHT sagt."""
+
+        if self._nur_halluzination(text):
+            return False
+        for treffer in self._ZWISCHENRUFE.finditer(str(text)):
+            wort = treffer.group(1).lower()
+            teile = [w for w in re.findall(r"\w+", wort) if len(w) >= 3]
+            if teile and all(self._naehe_zum_eigenen(w) < AEHNLICH_GENUG for w in teile
+                             if len(w) >= 4) and not any(w in self._gesprochene_woerter for w in teile):
+                return True
+        return False
 
     def _ist_fremde_rede(self, text: str) -> bool:
         """Ob in einem Hoerfenster jemand anderes redet als der Orb selbst.
@@ -3757,7 +3836,7 @@ class VoicePipeline:
         verstummt, ist schlimmer als einer, der einmal zu lange redet.
         """
 
-        if not text:
+        if not text or self._nur_halluzination(text):
             return False
 
         # Nicht der genaue Vergleich, sondern der aehnliche.
@@ -3779,6 +3858,13 @@ class VoicePipeline:
         # Zwischenruf.
         naehe = {wort: self._naehe_zum_eigenen(wort) for wort in self._woerter(text)}
         fremd = [wort for wort, n in naehe.items() if n < AEHNLICH_GENUG]
+        # 28.11.2026: Echo - Besteht das Fenster mindestens zur Haelfte aus
+        # dem eigenen Satz, ist es das eigene Echo mit einem Verhoerer
+        # ("Die seltsame Veranstaltung" zu "die 'seltsame' Freundschaft").
+        # Erst drei fremde Woerter gelten dann noch als Dazwischenreden.
+        eigene = len(naehe) - len(fremd)
+        if naehe and eigene * 2 >= len(naehe) and len(fremd) < 3:
+            return False
         if len(fremd) >= 2:
             return True
 
@@ -3810,6 +3896,18 @@ class VoicePipeline:
 
         if wort in self._gesprochene_woerter:
             return 1.0
+        # 28.11.2026: Echo - ein gehoertes zusammengesetztes Wort ist so nah
+        # wie sein naechster Teil, und ein Wortstueck, das in einem eigenen
+        # (langen) Wort steckt, ist ein Verhoerer, kein Fremdwort.
+        if "-" in wort:
+            teile = [teil for teil in wort.split("-") if len(teil) >= 4]
+            if teile:
+                return max(self._naehe_zum_eigenen(teil) for teil in teile)
+        if len(wort) >= 5 and any(
+            wort in eigenes or (len(eigenes) >= 5 and eigenes in wort)
+            for eigenes in self._gesprochene_woerter
+        ):
+            return 0.9
         beste = 0.0
         for eigenes in self._gesprochene_woerter:
             if abs(len(eigenes) - len(wort)) > 3:

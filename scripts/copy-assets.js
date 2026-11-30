@@ -61,6 +61,7 @@ copyFile("desktop/renderer/web-bridge.js", "web-bridge.js");
 copyFile("desktop/renderer/manifest.webmanifest", "manifest.webmanifest");
 copyFile("desktop/renderer/stimme.js", "stimme.js");
 copyFile("desktop/renderer/zustimmung.js", "zustimmung.js");
+copyFile("desktop/renderer/anhang.js", "anhang.js");
 copyFile("desktop/styles/orb.css", "styles/orb.css");
 copyFile("desktop/styles/flipper-center.css", "styles/flipper-center.css");
 copyFile("desktop/styles/themes.css", "styles/themes.css");

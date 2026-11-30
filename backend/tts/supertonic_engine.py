@@ -187,10 +187,34 @@ class SupertonicEngine(TtsEngine):
             return []
         return re.findall(r"'(.+?)'", meldung.split(":", 1)[-1])
 
+    def _gewaehlte_stimme(self) -> str:
+        """27.11.2026: folgt Marcs Wahl (stimme_wechseln) - weiblich oder maennlich."""
+
+        try:
+            import json as _json
+
+            from backend.utils.paths import get_data_dir
+
+            datei = get_data_dir() / "voice" / "stimme_wahl.json"
+            if datei.exists() and _json.loads(datei.read_text(encoding="utf-8")).get("art") == "maennlich":
+                return str(self.option("voice_maennlich", "M1")).strip().upper() or "M1"
+        except Exception:  # noqa: BLE001
+            pass
+        return str(self.option("voice", "F1")).strip().upper() or "F1"
+
     def synthesize_blocking(
         self, request: SpeechRequest, target: Path
     ) -> SpeechResult:
         started = self._now()
+        gewaehlt = self._gewaehlte_stimme()
+        if self._model is not None and gewaehlt != self._voice_name:
+            try:
+                self._voice_style = self._model.get_voice_style(gewaehlt)
+                self._voice_name = gewaehlt
+            except Exception:  # noqa: BLE001 - Stimme fehlt: bei der bisherigen bleiben
+                pass
+        elif self._model is None:
+            self._voice_name = gewaehlt
         model = self._load()
         if model is None or self._voice_style is None:
             return SpeechResult(

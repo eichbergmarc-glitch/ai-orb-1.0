@@ -202,8 +202,13 @@ class _Pruefstand:
         self._woerter = VoicePipeline._woerter
         self._gesprochene_woerter = VoicePipeline._woerter(gesprochen)
 
+    _HALLUZINATIONEN = VoicePipeline._HALLUZINATIONEN
+
     def _naehe_zum_eigenen(self, wort: str) -> float:
         return VoicePipeline._naehe_zum_eigenen(self, wort)
+
+    def _nur_halluzination(self, text: str) -> bool:
+        return VoicePipeline._nur_halluzination(self, text)
 
     def fremd(self, text: str) -> bool:
         return VoicePipeline._ist_fremde_rede(self, text)

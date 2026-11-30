@@ -86,6 +86,29 @@ def _prosodie_entfernen(text: str) -> str:
         return text
 
 
+
+_ORDINAL = {"ersten": 1, "erste": 1, "erstes": 1, "eins": 1, "zweiten": 2, "zweite": 2, "zwei": 2, "dritten": 3,
+            "dritte": 3, "drei": 3, "vierten": 4, "vierte": 4, "vier": 4, "fuenften": 5, "fünften": 5, "fünfte": 5,
+            "fuenf": 5, "fünf": 5, "sechsten": 6, "sechste": 6, "sechs": 6, "siebten": 7, "siebte": 7,
+            "sieben": 7, "achten": 8, "achte": 8, "acht": 8, "neunten": 9, "neun": 9, "zehnten": 10, "zehn": 10}
+
+
+def _kapitelnummer(text: str) -> str:
+    """'Kapitel 2', 'zweiten Kapitel', 'Kapitel zwei', 'letzten Kapitel' -> '2' / 'letztes' (27.11.2026)."""
+
+    m = re.search(r"\bkapitel\s*(\d{1,2})\b", text, re.IGNORECASE)
+    if m:
+        return m.group(1)
+    for muster in (r"\b(\w+)\s+kapitel\b", r"\bkapitel\s+(\w+)\b"):
+        m = re.search(muster, text, re.IGNORECASE)
+        wort = (m.group(1) if m else "").lower()
+        if wort in _ORDINAL:
+            return str(_ORDINAL[wort])
+        if wort in ("letzten", "letzte", "letztes"):
+            return "letztes"
+    return ""
+
+
 @dataclass(frozen=True)
 class TagebuchBefehl:
     """Ein ohne Sprachmodell eindeutig erkannter Tagebuchauftrag."""
@@ -1269,6 +1292,16 @@ class Orchestrator:
         nichts - was ausgefallen ist, steht im Zähler.
         """
 
+        # 27.11.2026: Zu Fragen und News zeigt der Themen-Browser Bilder und
+        # Seiten zum Thema - im Hintergrund, die Antwort wartet nicht darauf.
+        if not ist_vorlesungssegment(text):
+            try:
+                from backend.knowledge import themenbrowser
+
+                themenbrowser.zur_frage(text)
+            except Exception:  # noqa: BLE001 - nie die Antwort stoeren.
+                logger.debug("Themen-Browser nicht gestartet.", exc_info=True)
+
         ergebnis = await self._anfrage_bearbeiten(
             text,
             project_id=project_id,
@@ -2343,6 +2376,34 @@ class Orchestrator:
         literaturwunsch = bool(re.search(
             r"\b(literatur\w*|fachliteratur|quellen\w*|studien|recherch\w*)\b", text, re.IGNORECASE
         ) and re.search(r"\b(buch\w*|kapitel\w*|manuskript|unterkapitel)\b", text, re.IGNORECASE))
+        # 23.11.2026: "Fuege die Quellen im Text an / leg das Quellenverzeichnis an"
+        # ist KEINE neue Recherche - die startete viermal hintereinander.
+        verzeichniswunsch = bool(re.search(
+            r"verzeichnis|im text an|in den text|einarbeit|einfueg|einfüg|zitier|belege|quellenangabe|"
+            r"quellen (?:an|hinzu|ein)|angegeben|angeben|quellenverweis|ergänz|ergaenz|füg\w* .{0,60}quellen|"
+            r"quellen\b.{0,60}\b(?:an|ein|hinzu)\b", text, re.IGNORECASE
+        ) and re.search(r"quell|literatur|zitat|beleg", text, re.IGNORECASE)
+          and not re.search(r"\b(such|find|recherchier)\w*\b.{0,40}\b(neue|weitere|mehr)\b", text, re.IGNORECASE))
+        if verzeichniswunsch:
+            literaturwunsch = False
+            if tools_available and self._tool_engine is not None:
+                try:
+                    from backend.knowledge import buchprojekt as _bp
+
+                    if _bp.alle_buecher():
+                        kap = re.search(r"\bkapitel\s*(\d{1,2})\b", text, re.IGNORECASE)
+                        lauf = await self._tool_engine.direkt_ausfuehren(
+                            "quellen_einarbeiten", {"kapitel": kap.group(1) if kap else ""})
+                        meldung = lauf.result.output if lauf.result.ok else (
+                            "Quellen liessen sich nicht einarbeiten: " + str(lauf.result.error))
+                        vorab_ergebnisse["quellen_einarbeiten"] = meldung
+                        context_block = "\n\n".join(
+                            part for part in (context_block,
+                                              "Soeben ausgefuehrt (nicht noch einmal aufrufen): " + meldung)
+                            if part
+                        )
+                except Exception:  # noqa: BLE001
+                    logger.exception("Quellen liessen sich nicht einarbeiten.")
         if tools_available and literaturwunsch and self._tool_engine is not None:
             try:
                 from backend.knowledge import buchprojekt as _bp
@@ -2367,7 +2428,207 @@ class Orchestrator:
                 logger.exception("Die Literaturrecherche liess sich nicht starten.")
                 literaturwunsch = False
 
-        buchwunsch = (not literaturwunsch) and re.search(
+        # Angehaengte Datei (23.11.2026): "[Anhang: brief.docx] korrigier das" -
+        # der Inhalt wird sofort gelesen und liegt dem Modell vor.
+        anhaenge_im_text = re.findall(r"\[Anhang:\s*([^\]]+)\]", text)
+        if tools_available and self._tool_engine is not None and anhaenge_im_text:
+            auftrag = re.sub(r"\[Anhang:[^\]]*\]", "", text).strip()
+            for name in dict.fromkeys(anhaenge_im_text):
+                try:
+                    lauf = await self._tool_engine.direkt_ausfuehren(
+                        "anhang_ansehen", {"datei": name.strip(), "frage": auftrag})
+                    meldung = lauf.result.output if lauf.result.ok else (
+                        f"Die Datei {name} liess sich nicht lesen: {lauf.result.error}")
+                except Exception as fehler:  # noqa: BLE001
+                    meldung = f"Die Datei {name} liess sich nicht lesen: {fehler}"
+                vorab_ergebnisse["anhang_ansehen"] = meldung
+                context_block = "\n\n".join(
+                    part for part in (
+                        context_block,
+                        "Marc hat diese Datei angehaengt (Inhalt liegt vor, nicht noch einmal lesen):\n"
+                        + meldung[:15000]
+                        + "\nTu direkt, was er verlangt. Ohne Auftrag: kurz sagen, was drinsteht, und fragen, "
+                        "was du damit tun sollst. Soll etwas geaendert werden: den VOLLSTAENDIGEN neuen Text "
+                        "mit anhang_bearbeiten speichern (datei = " + name.strip() + ").",
+                    ) if part
+                )
+
+        buchwunsch_erledigt = False
+        # 29.11.2026: "Erstelle ein NEUES Buch, das heisst ..." - vorher griffen
+        # die Vorab-Schritte unten auf das bisherige Buch zu (Dokument
+        # geoeffnet, Abschnitt hineingeschrieben). Ein neues Buch wird jetzt
+        # direkt angelegt, und das alte bleibt unberuehrt.
+        neues_buch = bool(re.search(
+            r"\b(neue[snm]?|anderes|weiteres|zweites)\s+buch\w*\b", text, re.IGNORECASE
+        ) and re.search(
+            r"\b(anleg|erstell|schreib|beginn|start|mach|er(ö|oe)ffne|anfang|lege?\b|will|m(ö|oe)chte)\w*",
+            text, re.IGNORECASE))
+        # Ein eingefuegter langer Text ohne Auftrag am Anfang ist Inhalt, keine
+        # Anweisung - daraus wird nichts ins Buch geschrieben (29.11.2026).
+        eingefuegt = len(text) > 600 and not re.search(
+            r"synapse|bitte|schreib|f(ü|ue)g|nimm|mach|erstell|(ä|ae)nder|kapitel|buch|einleitung",
+            text[:180], re.IGNORECASE)
+        if tools_available and self._tool_engine is not None and neues_buch:
+            buchwunsch_erledigt = True
+            titel_treffer = re.search(
+                r"(?:hei(?:ss|ß)t|hei(?:ss|ß)en soll|titel(?:\s+lautet)?|namens|genannt|mit dem namen)(?!\s*,)\s*:?\s*"
+                r"[«\"„“']?([^«»\"„“\n]{3,120}?)[»\"“”']?\s*(?:[.!?]|$|,\s*(?:und|mit|als)\b)",
+                text, re.IGNORECASE)
+            if not titel_treffer:
+                titel_treffer = re.search(r"[«\"„]([^«»\"„“]{3,120})[»\"“]", text)
+            titel = titel_treffer.group(1).strip(" .,:;?!") if titel_treffer else ""
+            # Whisper hoert "KI" oft als "Kai".
+            titel = re.sub(r"\bKai\b", "KI", titel)
+            if titel:
+                try:
+                    lauf = await self._tool_engine.direkt_ausfuehren("buch_anlegen", {"titel": titel})
+                    meldung = lauf.result.output if lauf.result.ok else (
+                        "Neues Buch ging nicht: " + str(lauf.result.error))
+                    vorab_ergebnisse["buch_anlegen"] = meldung
+                    context_block = "\n\n".join(
+                        part for part in (
+                            context_block,
+                            "Soeben ausgefuehrt (nicht noch einmal aufrufen): " + meldung
+                            + "\nDas ist jetzt das AKTUELLE Buch. Alles Weitere (Kapitel, Text) gehoert in "
+                            "DIESES Buch, nicht in ein frueheres. Soll ein Text das erste Kapitel werden, rufe "
+                            "kapitel_schreiben mit buch=\"" + titel + "\" auf.",
+                        ) if part
+                    )
+                except Exception:  # noqa: BLE001
+                    logger.exception("Neues Buch liess sich nicht anlegen.")
+            else:
+                context_block = "\n\n".join(
+                    part for part in (
+                        context_block,
+                        "Marc will ein NEUES Buch. Nimm NICHT das bisherige Buch. Fehlt der Titel, frag ihn in "
+                        "einem kurzen Satz danach; sonst rufe buch_anlegen mit dem Titel auf.",
+                    ) if part
+                )
+        # Video (27.11.2026): "Mach aus dem Buch / Kapitel 2 ein YouTube-Video"
+        videowunsch = bool(re.search(r"\b(youtube|video|film|clip)\w*", text, re.IGNORECASE)
+                           and re.search(r"\b(mach|erstell|produzier|generier|erzeug|schneid|will|m(ö|oe)chte)\w*",
+                                         text, re.IGNORECASE)
+                           and re.search(r"\b(buch|kapitel|text|datei|dokument|anhang)\w*|\[Anhang", text,
+                                         re.IGNORECASE))
+        if tools_available and self._tool_engine is not None and videowunsch:
+            try:
+                kap = _kapitelnummer(text)
+                anhang = re.search(r"\[Anhang:\s*([^\]]+)\]", text)
+                dateiname = re.search(r"([\w\-. ]{2,80}\.(?:txt|md|docx|odt|pdf|rtf))\b", text, re.IGNORECASE)
+                datei = (anhang.group(1) if anhang else dateiname.group(1) if dateiname else "").strip()
+                lauf = await self._tool_engine.direkt_ausfuehren(
+                    "video_erstellen", {"kapitel": kap, "datei": datei})
+                meldung = lauf.result.output if lauf.result.ok else ("Video ging nicht: " + str(lauf.result.error))
+                vorab_ergebnisse["video_erstellen"] = meldung
+                buchwunsch_erledigt = True
+                context_block = "\n\n".join(
+                    part for part in (context_block, "Soeben ausgefuehrt (nicht noch einmal aufrufen): " + meldung)
+                    if part
+                )
+            except Exception:  # noqa: BLE001
+                logger.exception("Video liess sich nicht starten.")
+
+        # Hoerbuch (27.11.2026): "Mach mir aus dem Buch ein Hoerbuch" - das Modell
+        # versprach es nur ("Das dauert etwas ..."), ein Werkzeug gab es nicht.
+        if tools_available and self._tool_engine is not None and not videowunsch and re.search(
+            r"h(ö|oe)rbuch|audiobook|als mp3|zum anh(ö|oe)ren", text, re.IGNORECASE
+        ):
+            try:
+                from backend.knowledge import buchprojekt as _bp
+
+                # 27.11.2026: aus einer Datei statt aus dem Buchprojekt?
+                anhang = re.search(r"\[Anhang:\s*([^\]]+)\]", text)
+                dateiname = re.search(r"([\w\-. ]{2,80}\.(?:txt|md|docx|odt|pdf|rtf))\b", text, re.IGNORECASE)
+                aus_datei = anhang or dateiname or re.search(
+                    r"\b(datei|textdatei|dokument|word|pdf)\b", text, re.IGNORECASE)
+                if aus_datei and not re.search(r"\bunser\w* buch|buch die zukunft", text, re.IGNORECASE):
+                    lauf = await self._tool_engine.direkt_ausfuehren(
+                        "hoerbuch_aus_datei",
+                        {"datei": (anhang.group(1) if anhang else dateiname.group(1) if dateiname else "").strip()})
+                elif _bp.alle_buecher():
+                    lauf = await self._tool_engine.direkt_ausfuehren(
+                        "hoerbuch_erstellen", {"kapitel": _kapitelnummer(text)})
+                else:
+                    lauf = None
+                if lauf is not None:
+                        meldung = lauf.result.output if lauf.result.ok else (
+                            "Hoerbuch ging nicht: " + str(lauf.result.error))
+                        vorab_ergebnisse["hoerbuch_erstellen"] = meldung
+                        buchwunsch_erledigt = True
+                        context_block = "\n\n".join(
+                            part for part in (context_block, "Soeben ausgefuehrt (nicht noch einmal aufrufen): " + meldung)
+                            if part
+                        )
+            except Exception:  # noqa: BLE001
+                logger.exception("Hoerbuch liess sich nicht starten.")
+        # Titelbild (23.11.2026): "Mach ein Titelbild fuer das Buch"
+        if tools_available and self._tool_engine is not None and re.search(
+            r"titelbild|cover|umschlag|deckblatt", text, re.IGNORECASE
+        ) and re.search(r"mach|erstell|generier|erzeug|zeichn|mal|neu|ander|gestalt|entwirf|will|möchte|moechte",
+                        text, re.IGNORECASE):
+            try:
+                from backend.knowledge import buchprojekt as _bp
+
+                if _bp.alle_buecher():
+                    wunsch = re.sub(r"(?i)^.*?(titelbild|cover|umschlag|deckblatt)\w*\s*", "", text).strip(" .,:")
+                    lauf = await self._tool_engine.direkt_ausfuehren(
+                        "titelbild_erstellen", {"beschreibung": wunsch if len(wunsch) > 12 else ""})
+                    meldung = lauf.result.output if lauf.result.ok else (
+                        "Titelbild ging nicht: " + str(lauf.result.error))
+                    vorab_ergebnisse["titelbild_erstellen"] = meldung
+                    buchwunsch_erledigt = True
+                    context_block = "\n\n".join(
+                        part for part in (context_block, "Soeben ausgefuehrt (nicht noch einmal aufrufen): " + meldung)
+                        if part
+                    )
+            except Exception:  # noqa: BLE001
+                logger.exception("Titelbild liess sich nicht erzeugen.")
+        # Buchaenderungen (23.11.2026): "Zwischen ... ist der Untertitel", "die
+        # Einleitung nicht am Ende des Buches" - das Modell versprach es fuenfmal
+        # und rief nie ein Werkzeug. Klare Aenderungen laufen jetzt direkt.
+        if tools_available and self._tool_engine is not None and not literaturwunsch and not neues_buch \
+                and not eingefuegt and re.search(
+            r"untertitel|einleitung|vorwort|kapitel|reihenfolge|schreib|verfass|formulier|überarbeit", text, re.IGNORECASE
+        ):
+            try:
+                from backend.knowledge import buchprojekt as _bp
+
+                if _bp.alle_buecher():
+                    _daten = _bp.laden("")
+                    erledigt = []
+                    # "Schreib eine neue Einleitung" - das Werkzeug schreibt selbst ins Buch,
+                    # statt dass das Modell den Text vorliest (23.11.2026).
+                    schreiben = _bp.schreibauftrag_verstehen(text, _daten)
+                    if schreiben:
+                        lauf = await self._tool_engine.direkt_ausfuehren("abschnitt_verfassen", schreiben)
+                        meldung = lauf.result.output if lauf.result.ok else (
+                            "Schreiben fehlgeschlagen: " + str(lauf.result.error))
+                        vorab_ergebnisse["abschnitt_verfassen"] = meldung
+                        context_block = "\n\n".join(
+                            part for part in (context_block,
+                                              "Soeben ausgefuehrt (nicht noch einmal aufrufen): " + meldung)
+                            if part
+                        )
+                        buchwunsch_erledigt = True
+                    for aktion, werte in _bp.anweisung_verstehen(text, _daten):
+                        lauf = await self._tool_engine.direkt_ausfuehren(
+                            "buch_aendern", {"aktion": aktion, **werte})
+                        erledigt.append(lauf.result.output if lauf.result.ok
+                                        else "Fehlgeschlagen: " + str(lauf.result.error))
+                    if erledigt:
+                        meldung = " ".join(erledigt)
+                        vorab_ergebnisse["buch_aendern"] = meldung
+                        context_block = "\n\n".join(
+                            part for part in (
+                                context_block,
+                                "Soeben ausgefuehrt (nicht noch einmal aufrufen): " + meldung
+                                + "\nSag Marc in einem Satz, was geaendert ist - nur das, was hier steht.",
+                            ) if part
+                        )
+            except Exception:  # noqa: BLE001 - darf nie die Antwort verhindern.
+                logger.exception("Buchaenderung liess sich nicht vorab ausfuehren.")
+
+        buchwunsch = (not literaturwunsch) and not buchwunsch_erledigt and re.search(
             r"\b(öffne|oeffne|zeig|zeige|erstell|erstelle|exportier|exportiere|sehen|anschauen)\w*\b"
             r".{0,80}\b(buch|buches|dokument|manuskript)\b"
             r"|\b(buch|dokument|manuskript)\b.{0,60}\b(öffne|oeffne|zeig|sehen|anschauen|erstell)\w*",
@@ -2752,6 +3013,32 @@ class Orchestrator:
             tool_runs = len(runs)
             werkzeugnamen = [str(getattr(lauf, "tool", "")) for lauf in runs]
 
+            # 23.11.2026: Buchtexte werden NICHT vorgelesen - nur auf ausdrueckliche
+            # Bitte ("lies vor"). Nach dem Schreiben gibt es eine kurze Meldung.
+            _buchwerkzeuge = {"kapitel_schreiben", "abschnitt_verfassen", "quellen_einarbeiten",
+                              "anhang_bearbeiten", "buch_aendern", "titelbild_erstellen",
+                              "hoerbuch_erstellen", "hoerbuch_aus_datei", "video_erstellen"}
+            _geschrieben = _buchwerkzeuge & (set(werkzeugnamen) | set(vorab_ergebnisse))
+            if _geschrieben and not re.search(r"\b(lies|les|vorles\w*|vorlesen|lesen sie)\b", text, re.IGNORECASE):
+                _saetze = re.split(r"(?<=[.!?])\s+", " ".join(str(answer_text or "").split()))
+                _kurz = " ".join(_saetze[:2]).strip()
+                if len(_kurz) > 280:
+                    _kurz = _kurz[:277].rsplit(" ", 1)[0] + " …"
+                if len(" ".join(_saetze)) > len(_kurz) + 20:
+                    logger.info("Buchtext nicht vorgelesen - Antwort auf %d Zeichen gekuerzt.", len(_kurz))
+                answer_text = _kurz or "Erledigt, es steht im Buch."
+
+            # 23.11.2026: Behauptet die Antwort eine Erledigung, ohne dass in
+            # diesem Zug irgendetwas ausgefuehrt wurde, wird das nicht gesagt.
+            try:
+                from backend.tools.tool_engine import _behauptet_erledigt as _behauptet
+            except Exception:  # noqa: BLE001
+                _behauptet = None
+            if _behauptet is not None and not runs and not vorab_ergebnisse and _behauptet(answer_text or ""):
+                logger.warning("Unbelegte Erledigungsmeldung unterdrueckt: %r", str(answer_text)[:120])
+                answer_text = ("Das habe ich noch nicht erledigt - es lief kein Werkzeug. "
+                               "Sag mir bitte noch einmal genau, was ich tun soll.")
+
             # Letzte Zuverlaessigkeitsschicht fuer PDF-Auftraege: Manche
             # Modelle liefern nach Recherche bereits einen vollstaendigen,
             # gut gegliederten Inhalt, vergessen aber trotz Nachhaken den
@@ -3038,6 +3325,25 @@ class Orchestrator:
                     "generation": generation,
                 },
             )
+            # 27.11.2026: Dazu ein Browserfenster mit Bildern und Seiten zum
+            # Abschnitt (Themen-Browser); bleibt ein Tab und blaettert mit.
+            try:
+                from backend.knowledge import themenbrowser
+
+                thema_gesamt = vorlesungsthema(auftrag)
+                themenbrowser.zeigen(
+                    titel,
+                    art="vorlesung",
+                    suchbegriff=(
+                        plan.bildbegriff
+                        if plan is not None and plan.bildbegriff
+                        else f"{thema_gesamt} {titel}".strip()
+                    ),
+                    untertitel=thema_gesamt,
+                    karten=karten,
+                )
+            except Exception:  # noqa: BLE001 - nie den Vortrag stoeren.
+                logger.debug("Themen-Browser zur Vorlesung nicht gestartet.", exc_info=True)
             logger.info(
                 "Vorlesungstafel %d aktualisiert (%s, %s, %d Karten, %s).",
                 generation,
