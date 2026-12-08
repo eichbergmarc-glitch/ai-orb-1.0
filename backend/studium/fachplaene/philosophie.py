@@ -520,9 +520,9 @@ _FRAGEN = Gebiet(
             ),
             baut_auf=("phi-erkenntnis", "phi-geist"),
             begriffe=(
-                "Neuer Realismus", "Sinnfeld", "Sinnfeld-Ontologie",
-                "Existenz als Erscheinen", "Weltbegriff", "Szientismus",
-                "Konstruktivismus", "Neuroexistenzialismus",
+                "Markus Gabriel", "Neuer Realismus", "Sinnfeld",
+                "Sinnfeld-Ontologie", "Existenz als Erscheinen", "Weltbegriff",
+                "Szientismus", "Konstruktivismus", "Neuroexistenzialismus",
             ),
             literatur=(
                 "Markus Gabriel: Warum es die Welt nicht gibt",

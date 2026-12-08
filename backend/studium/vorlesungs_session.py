@@ -8,7 +8,9 @@ Zustandsmaschine macht das Versprechen zu einem echten Ablauf:
 * Start und Fortsetzung werden eindeutig erkannt,
 * jeder Abschnitt bekommt einen nummerierten, zusammenhaengenden Auftrag,
 * der Fortschritt ueberlebt einen Neustart,
-* eine Wortmeldung des Benutzers pausiert den Ablauf sofort.
+* eine Wortmeldung des Benutzers wird dem Lernstand zugerechnet. Eine
+  laufende Vorlesung laeuft darauf nicht hinaus; nur ein ausdrueckliches
+  Stopp oder Pausieren beendet den Ablauf.
 
 Das Modul erzeugt selbst keine Modellanfragen und keine Zeitgeber. Dadurch
 bleibt es unabhaengig von Mikrofon und Provider und laesst sich vollstaendig
@@ -21,6 +23,7 @@ import json
 import re
 from dataclasses import asdict, dataclass
 from pathlib import Path
+from typing import Any
 
 from backend.system.logging_setup import get_logger
 from backend.utils.paths import get_data_dir
@@ -119,6 +122,13 @@ class VorlesungsStand:
     pausiert: bool = False
     abgeschlossen: bool = False
     letzter_auszug: str = ""
+    #: Wissensmodell-Anbindung: welches Thema der Landkarte die Vorlesung
+    #: behandelt und auf welcher Tiefe der Lernstand sie gerade hergibt.
+    #: Leer heisst: Das Thema ist nicht in der Landkarte, also keine
+    #: Anpassung - die Vorlesung läuft wie bisher.
+    feld: str = ""
+    thema_kennung: str = ""
+    tiefe: str = "kennen"
 
 
 class VorlesungsSession:
@@ -152,9 +162,16 @@ class VorlesungsSession:
         "ganze vorlesung", "vollstaendige vorlesung", "vortrag ueber",
     )
 
-    def __init__(self, path: Path | None = None, *, max_abschnitte: int = 24) -> None:
+    def __init__(
+        self,
+        path: Path | None = None,
+        *,
+        max_abschnitte: int = 36,
+        lernstand: Any | None = None,
+    ) -> None:
         self.path = path or (get_data_dir() / "vorlesung.json")
         self.max_abschnitte = max(1, int(max_abschnitte))
+        self.lernstand = lernstand
         self.stand = VorlesungsStand()
         #: Alle Vorlesungen, nach Fach getrennt.
         #:
@@ -264,8 +281,32 @@ class VorlesungsSession:
 
     _THEMA_MUSTER = re.compile(
         _LEHRWORT
-        + r"\s+(?:\u00fcber|ueber|zu|zum|zur|in|betreffend)\s+"
+        + r"\s+(?:über|ueber|zu|zum|zur|in|betreffend)\s+"
         r"(?:dem\s+|das\s+)?(?:Thema\s+)?(.+)",
+        re.IGNORECASE,
+    )
+    #: "eine Vorlesung halten über X" / "einen Vortrag geben über X":
+    #: Das Verb steht zwischen Lehrwort und Thema. Der bisherige Muster
+    #: verlangte das Thema direkt nach dem Lehrwort und liefert deshalb
+    #: den ganzen Satz als Thema.
+    _THEMA_MUSTER_MIT_VERB = re.compile(
+        _LEHRWORT
+        + r"\s+(?:halten|abhalten|vortragen|referieren|dozieren|unterrichten"
+        r"|erklären|zeigen|geben)\s+"
+        r"(?:über|ueber|zu|zum|zur|in|betreffend)\s+"
+        r"(?:dem\s+|das\s+)?(?:Thema\s+)?(.+)",
+        re.IGNORECASE,
+    )
+    #: "Starte eine Vorlesung Geschichtswissenschaft über das Mittelalter":
+    #: Das Fach steht zwischen Lehrwort und "über". Der bisherige Aufbau
+    #: verlangte das Thema direkt nach dem Lehrwort und liefe dort in den
+    #: ganzen Satz als Thema.
+    _THEMA_MUSTER_MIT_FACH = re.compile(
+        _LEHRWORT
+        + r"\s+(?P<fach>(?!(?:über|ueber|zu|zum|zur|in|betreffend)\b)"
+        r"[a-zäöüß][a-zäöüß\- ]{1,60}?)"
+        + r"\s+(?:über|ueber|zu|zum|zur|in|betreffend)\s+"
+        + r"(?:dem\s+|das\s+)?(?:Thema\s+)?(?P<thema>.+)",
         re.IGNORECASE,
     )
     _THEMA_DOPPELPUNKT = re.compile(_LEHRWORT + r"\s*[:,-]\s*(.+)", re.IGNORECASE)
@@ -287,7 +328,7 @@ class VorlesungsSession:
     #: Thema ("... ueber Kant halten") oder mitten darin.
     _BITTWORT = re.compile(
         r"\b(?:h(?:\u00e4|ae)lt?st|h(?:\u00e4|ae)lst|halten|abhalten|abzuhalten"
-        r"|halte|machst|machen|mache|mach|gibst|gib|gibt"
+        r"|halte|machst|machen|mache|mach|gibst|gib|gibt|geben"
         r"|erz(?:\u00e4|ae)hlst|erz(?:\u00e4|ae)hlen|erz(?:\u00e4|ae)hl"
         r"|vortragen|vortr(?:\u00e4|ae)gst|referierst|referieren|dozierst"
         r"|dozieren|unterrichtest|unterrichten|bitte|f(?:\u00fc|ue)r\s+mich"
@@ -413,8 +454,33 @@ class VorlesungsSession:
         if not roh:
             return ""
 
+        # "nicht X, sondern Y" ist eine Korrektur: Y ist das Thema.
+        # Sonst landet "Philosophie, sondern über Geschichtswissenschaft"
+        # als Thema im Auftrag.
+        sondern = re.split(r"\bsondern\b", roh, maxsplit=1, flags=re.IGNORECASE)
+        if len(sondern) == 2:
+            kandidat = cls._saeubern(sondern[1])
+            kandidat = re.sub(
+                r"^(?:über|ueber|zu|zum|zur|in|betreffend)\s+",
+                "",
+                kandidat,
+                flags=re.IGNORECASE,
+            )
+            if kandidat:
+                return kandidat[:240]
+
+        # "Starte eine Vorlesung Geschichtswissenschaft über das Mittelalter"
+        # -> "Geschichtswissenschaft: Mittelalter".
+        treffer_fach = cls._THEMA_MUSTER_MIT_FACH.search(roh)
+        if treffer_fach:
+            fach = cls._saeubern(treffer_fach.group("fach"))
+            thema = cls._saeubern(treffer_fach.group("thema"))
+            if fach and thema:
+                return f"{fach}: {thema}"[:240]
+
         treffer = (
             cls._THEMA_MUSTER.search(roh)
+            or cls._THEMA_MUSTER_MIT_VERB.search(roh)
             or cls._THEMA_DOPPELPUNKT.search(roh)
             or cls._THEMA_STICHWORT.search(roh)
             or cls._THEMA_LEHRVERB.search(roh)
@@ -535,6 +601,39 @@ class VorlesungsSession:
         return ""
 
 
+    def _erkennt_wissensstand(self, stand: VorlesungsStand, auftrag: str) -> None:
+        """Setzt Landkarte, Thema und aktuelle Tiefe, wenn das Thema bekannt ist.
+
+        Das ist die Brücke vom Wissensmodell in die Vorlesung: Der Stoff
+        wird nicht erfunden, sondern aus der Landkarte genommen - und der
+        Lernstand sagt, auf welcher Höhe angesetzt werden soll. Ist das
+        Thema nicht in der Landkarte, bleibt alles leer; die Vorlesung
+        läuft dann unabhängig davon weiter.
+        """
+
+        if self.lernstand is None:
+            return
+        try:
+            from backend.studium.landkarte import thema_suchen
+
+            treffer = thema_suchen(auftrag)
+            if treffer is None:
+                return
+            das_feld, das_thema = treffer
+            stand.feld = das_feld.kennung
+            stand.thema_kennung = das_thema.kennung
+            stand.tiefe = self.lernstand.tiefe_fuer(
+                das_feld.kennung, das_thema.kennung
+            )
+        except Exception:  # noqa: BLE001 - ein Modellproblem darf die Vorlesung nicht stoppen.
+            logger.warning(
+                "Wissensmodell konnte die Vorlesung nicht zuordnen.",
+                exc_info=True,
+            )
+            stand.feld = ""
+            stand.thema_kennung = ""
+            stand.tiefe = "kennen"
+
     def starten(self, auftrag: str) -> str:
         sauber = " ".join(str(auftrag or "").split()).strip()
         thema = self._thema_aus(sauber)
@@ -542,12 +641,14 @@ class VorlesungsSession:
         # Nur DIESES Fach beginnt von vorn. Alle anderen Vorlesungen
         # bleiben unberuehrt stehen - das ist der ganze Unterschied zu
         # frueher, wo eine neue Vorlesung die vorige ueberschrieb.
-        self.stand = VorlesungsStand(
+        stand = VorlesungsStand(
             auftrag=sauber,
             thema=thema,
             naechster_abschnitt=1,
             aktiv=True,
         )
+        self._erkennt_wissensstand(stand, sauber or thema)
+        self.stand = stand
         self._alle[schluessel] = self.stand
         self._aktiv_schluessel = schluessel
         self._gewuenschtes_fach = ""
@@ -584,21 +685,104 @@ class VorlesungsSession:
         self.stand.pausiert = True
         self._speichern()
 
-    def benutzer_unterbricht(self) -> None:
-        """Eine Wortmeldung unterbricht nur die aktuelle Rede, nicht die Sitzung.
+    def _wissensblock(self) -> str:
+        """Die Landkarten- und Lernstände für den nächsten Abschnitt.
 
-        Der Aufnahmeweg stoppt den Folgezeitgeber bereits beim ersten Ton und
-        setzt ihn nach der beantworteten Wortmeldung erneut. Dauerhaft pausiert
-        wird ausschliesslich bei einem echten Stop-/Pause-Befehl.
+        Leerer Text heisst: Das Thema ist nicht im Wissensmodell, oder es
+        ist kein Lernstand angebunden. Dann bleibt die Vorlesung einfach
+        eine gute Vorlesung - sie bricht nicht wegen eines Modellproblems.
         """
 
-        return
+        if self.lernstand is None:
+            return ""
+        if not self.stand.feld or not self.stand.thema_kennung:
+            return ""
+        try:
+            from backend.studium.landkarte import TIEFEN_KLARTEXT, feld as feld_holen
+
+            das_feld = feld_holen(self.stand.feld)
+            das_thema = das_feld.thema(self.stand.thema_kennung) if das_feld else None
+            if das_thema is None:
+                return ""
+            stand = self.lernstand.stand(
+                self.stand.feld, self.stand.thema_kennung
+            )
+            tiefe = self.stand.tiefe or (
+                stand.schwerpunkt() if stand else "kennen"
+            )
+            zeilen = [
+                "WISSENSMODELL (aus der Landkarte - nicht erfinden):",
+                f"THEMA: {das_thema.titel}",
+                f"ABRISS: {das_thema.abriss}",
+                "WORUM ES GEHT: " + "; ".join(das_thema.worum_es_geht),
+                "BEFIEL: " + das_feld.titel,
+                "BEGRIFFE: " + ", ".join(das_thema.begriffe),
+            ]
+            if stand is None:
+                zeilen.append(
+                    "STAND DES LERNENDEN: Noch nichts zu diesem Thema gesagt. "
+                    "Fang eher niedrig an und beobachte im Gespräch."
+                )
+            else:
+                zeilen.append(
+                    f"STAND DES LERNENDEN: {stand.beruehrungen} Mal beruehrt, "
+                    f"Schwerpunkt '{stand.schwerpunkt()}' "
+                    f"({TIEFEN_KLARTEXT.get(stand.schwerpunkt(), stand.schwerpunkt())})."
+                )
+            zeilen.append(
+                f"TIEFE: {tiefe}. Beginne auf dieser Höhe; wiederhole keine "
+                "Grundlagen, die der Lernende schon kennt."
+            )
+            return "\n".join(zeilen)
+        except Exception:  # noqa: BLE001 - der Stoff darf das Modell nicht blockieren.
+            logger.warning("Wissensblock konnte nicht gebaut werden.", exc_info=True)
+            return ""
+
+    def benutzer_unterbricht(self, text: str = "") -> None:
+        """Bemerkt eine Wortmeldung und aktualisiert den Lernstand.
+
+        Der Benutzer hat ausdrücklich verlangt, den Stand aus dem Gespräch
+        zu lernen und nicht aus Tests. Das gilt auch hier: Was er sagt,
+        wird gelesen - nicht bewertet. Ohne Landkarten-Thema oder ohne
+        Lernstand bleibt das still; die Vorlesung läuft trotzdem.
+        """
+
+        if not text or self.lernstand is None:
+            return
+        if not self.vorhanden:
+            return
+        if not self.stand.feld or not self.stand.thema_kennung:
+            return
+        try:
+            from backend.studium.landkarte import feld as feld_holen
+            from backend.studium.mitlesen import mitlesen
+
+            das_feld = feld_holen(self.stand.feld)
+            das_thema = (
+                das_feld.thema(self.stand.thema_kennung) if das_feld else None
+            )
+            if das_thema is None:
+                return
+            beobachtung = mitlesen(text, das_thema)
+            if not beobachtung.sagt_etwas:
+                return
+            self.lernstand.beobachten(das_feld.kennung, beobachtung)
+            self.stand.tiefe = self.lernstand.tiefe_fuer(
+                das_feld.kennung, das_thema.kennung
+            )
+            self._speichern()
+        except Exception:  # noqa: BLE001 - eine Beobachtung darf die Rede nicht stoppen.
+            logger.warning(
+                "Die Wortmeldung konnte nicht ins Wissensmodell eingetragen werden.",
+                exc_info=True,
+            )
 
     def naechster_auftrag(self) -> str:
         """Baut den internen Auftrag fuer den naechsten Abschnitt."""
 
         nummer = self.stand.naechster_abschnitt
         auszug = self.stand.letzter_auszug.strip()
+        wissens = self._wissensblock()
         anschluss = (
             "Knuepfe unmittelbar an diesen Auszug des vorigen Abschnitts an: "
             f"{auszug}\n"
@@ -614,7 +798,14 @@ class VorlesungsSession:
             "Beende nur diesen Abschnitt an einer natuerlichen inhaltlichen Stelle. "
             "Frage NICHT, ob du fortfahren sollst, kuendige keine Pause an und sage "
             "nicht, dass du spaeter oder bei Schweigen weitermachst. Die Technik ruft "
-            "den Folgeabschnitt automatisch auf."
+            "den Folgeabschnitt automatisch auf. Der Abschluss-Satz "
+            "'Damit ist diese Vorlesung abgeschlossen.' gehoert nur in den letzten "
+            "Abschnitt; sage ihn jetzt nicht."
+        )
+        rahmung = (
+            "Der Abriss unter WISSENSMODELL ist nur eine Orientierung, keine Antwort. "
+            if wissens
+            else ""
         )
         return (
             f"{VORLESUNGS_MARKER}\n"
@@ -622,12 +813,28 @@ class VorlesungsSession:
             f"hoechstens {self.max_abschnitte}.\n"
             f"Urspruenglicher Auftrag: {self.stand.auftrag}\n"
             f"Thema: {self.stand.thema or self.stand.auftrag}\n"
+            f"{wissens + chr(10) if wissens else ''}"
             f"{anschluss}"
-            "Trage den Stoff wie ein ruhiger, fachlich praeziser Professor vor. "
-            "Schreibe zusammenhaengenden, gut sprechbaren Fliesstext ohne Markdown, "
-            "Aufzaehlungszeichen oder Meta-Kommentare. Verwende mittellange, klar "
-            "abgeschlossene Saetze statt langer Nebensatzketten. Wiederhole den Auftrag nicht. "
-            "Der Abschnitt soll substanziell sein, aber einen klaren Schwerpunkt haben. "
+            "Trage den Stoff wie ein ruhiger, fachlich präziser Professor vor. "
+            f"{rahmung}"
+            "Erzähle den Stoff aus. Beginne mit einer klaren "
+            "Definition, eines Grundproblems oder einer These, dann gehe du "
+            "in drei bis vier Teile, und gib jedem Teil eine konkrete "
+            "Erklärung, ein Beispiel, eine Beobachtung oder eine Quelle. "
+            "Nenne, wenn es passt, einen Streit, eine Gegenposition oder eine "
+            "Unsicherheit. Schließe mit der Bedeutung oder dem, was daraus "
+            "folgt. Jeder Abschnitt ist ein kleines lehrreiches Thema, keine "
+            "Überschrift und keine reine Zusammenfassung. Die Punkte unter "
+            "WORUM ES GEHT (falls angegeben) müssen in eigenen Sätzen "
+            "ausgehöhlt werden; ein Stichwort bleibt kein Abschnitt. "
+            "Schreibe zusammenhängenden, gut sprechbaren Fließtext ohne "
+            "Markdown, Aufzählungszeichen oder Meta-Kommentare. Verwende "
+            "mittlere, klar abgeschlossene Sätze statt langer Nebensatzketten. "
+            "Wiederhole den Auftrag nicht. "
+            f"Jeder Abschnitt soll etwa 600 bis 900 Wörter umfassen "
+            f"(etwa 4 bis 6 Minuten gesprochen). Bei Abschnitt {nummer} "
+            f"von {self.max_abschnitte} ist die Vorlesung noch lange nicht "
+            "vorbei; lieber deutlich mehr als zu wenig. "
             "Wenn du eine feste Anzahl nennst, nenne unmittelbar alle Punkte "
             "vollstaendig und knapp, bevor du einen davon vertiefst. Beginne keine "
             "Aufzaehlung, die dieser Abschnitt nicht vollstaendig abschliessen kann. "

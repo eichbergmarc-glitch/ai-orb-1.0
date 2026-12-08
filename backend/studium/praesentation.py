@@ -52,6 +52,19 @@ from backend.system.logging_setup import get_logger
 
 logger = get_logger(__name__)
 
+
+def datei_url(pfad: str | Path) -> str:
+    """Macht eine lokale Datei zu einer browserkonformen ``file:``-URL.
+
+    ``file:///C:\\Users\\...`` ist kein gültiger URL-String: Backslashes
+    und unmaskierte Umlaute machen daraus eine leere oder falsch adressierte
+    Browserseite. ``Path.as_uri()`` liefert ``file:///C:/...`` mit
+    korrekt maskierten Leerzeichen und Sonderzeichen.
+    """
+
+    return Path(pfad).expanduser().resolve().as_uri()
+
+
 #: Die Farben. Dieselben wie in ``backend/grafik/diagramm.py`` - ein
 #: Diagramm auf einer Folie soll nicht aussehen, als käme es von woanders.
 AKZENT = "#4a9eff"

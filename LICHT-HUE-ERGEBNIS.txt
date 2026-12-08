@@ -1,5 +1,5 @@
 AI-Orb - Hue-Steuertest ueber Bluetooth
-Zeitpunkt: 20.11.2026 13:18:23
+Zeitpunkt: 30.11.2026 22:35:14
 ============================================================
 
 Suche die Lampe E1:55:AF:52:A9:D1 ...

@@ -386,29 +386,36 @@ def thema_suchen(text: str) -> tuple[Feld, Thema] | None:
         return None
 
     beste: tuple[Feld, Thema] | None = None
-    gewicht = 0
+    bester_score = 0
     for f in felder():
         for t in f.alle_themen():
             titel = t.titel.lower()
-            if titel in knapp and len(titel) > gewicht:
-                beste, gewicht = (f, t), len(titel)
+            if titel in knapp:
+                score = len(titel) * 10000
+                if score > bester_score:
+                    beste, bester_score = (f, t), score
     if beste is not None:
         return beste
 
     for f in felder():
         for t in f.alle_themen():
+            titel = t.titel.lower()
             for begriff in t.begriffe:
                 b = begriff.lower()
-                if len(b) <= gewicht:
-                    continue
-                # Ab fuenf Zeichen genuegt der Wortanfang - so trifft
-                # "Flexionsendung" den Begriff "Flexion". Kuerzere Begriffe
-                # ("Kant", "Hume") zaehlen nur als GANZES Wort: "kant" als
-                # Anfang traefe sonst auch die Kantone.
+                trifft = False
                 if len(b) >= 5 and f" {b}" in knapp:
-                    beste, gewicht = (f, t), len(b)
+                    trifft = True
                 elif len(b) == 4 and f" {b} " in knapp:
-                    beste, gewicht = (f, t), len(b)
+                    trifft = True
+                if not trifft:
+                    continue
+                # Ein Begriff, der im Titel des Themas vorkommt, ist
+                # praeziser als derselbe Begriff als bloesser Stichwort.
+                # "Mittelalter" steht im Titel von "Herrschaft im
+                # Mittelalter", nicht in "Epochen und ihre Grenzen".
+                score = len(b) * 1000 + (100 if b in titel else 0)
+                if score > bester_score:
+                    beste, bester_score = (f, t), score
     return beste
 
 

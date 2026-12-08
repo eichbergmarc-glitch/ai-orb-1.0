@@ -1699,6 +1699,198 @@ def buch_ueberblick(daten: dict[str, Any], hoechstens: int = 7000) -> str:
     return "\n".join(zeilen)[:hoechstens]
 
 
+def _abschnitt_leer(titel: str, inhalt: str) -> bool:
+    """Ein wirklich leeres bzw. Platzhalter-Unterkapitel - kein kurzer echter Text."""
+
+    text = " ".join(str(inhalt or "").split()).strip("() .")
+    return (not text or bool(re.fullmatch(
+        r"(?:dieses kapitel ist noch leer|noch leer|tbd|offen)\.?", text, re.I)))
+
+
+# --- Kapitel aus einem Dokument (27.11.2026) --------------------------------
+# Wenn Marc ein Dokument angelegt und sagt, Kapitel 1 solle daraus werden,
+# soll Synapse den Text aus dem Dokument nehmen - nicht mit dem Modell
+# alles wieder raten. Der Text-PDF-Fallback in anhaenge.py lest einfache
+# PDFs auch ohne pypdf/OpenAI.
+
+_ABSchnitte_DOKUMENT = (
+    "Zahlen: was sich sagen lässt und was nicht",
+    "Wie lange es Rom gab",
+    "Warum der Westen zerfiel",
+    "Rom und unsere Zeit",
+    "Größe im Vergleich",
+    "Integration, Gewalt und eine These",
+    "Quellen",
+)
+
+
+def _kapitel_text_reinigen(text: str) -> str:
+    """Nimmt Deckseite/TOC und Kapitelmarke heraus und setzt Unterkapitel.
+
+    Der PDF-Text beginnt bei vielen Exporteuren mit Titel, Autor und TOC.
+    Damit daraus ein Kapitel wird, ab „KAPITEL 1“ nutzen - nicht das ganze
+    Paket. Die gewohnten Ueberschriften des Dokuments werden zu ##-Abschnitten.
+    """
+    text = str(text or "").strip()
+    if not text:
+        return ""
+    # Kapitelmarke und Titel des Kapitels entfernen, aber den Text behalten.
+    # Das TOC enthaelt ebenfalls "Kapitel 1"; die letzte Marke ist das echte Kapitel.
+    marken = list(re.finditer(r"KAPITEL\s+\d+\b", text, re.I))
+    if marken:
+        m = marken[-1]
+        text = text[m.start():]
+        # "KAPITEL 1 · AUFTAKT / Das Römische Reich" -> nichts, aber den
+        # Einleitungssatz ("Dieser Auftakt ...") bleibt.
+        if re.search(r"Dieser\s+Auftakt", text, re.I):
+            text = re.sub(r"^\s*KAPITEL\s+\d+.*?(?=Dieser\s+Auftakt)", "",
+                          text, count=1, flags=re.I | re.S)
+        else:
+            text = re.sub(r"^\s*KAPITEL\s+\d+[^\n]*\n?", "", text, count=1)
+            text = re.sub(r"^\s*Das\s+Römische\s+Reich\s*\n?", "", text, count=1, flags=re.I)
+    else:
+        # Kein Kapitelmarken-Versprechen: erste zwei Zeilen sind oft Deckseite.
+        zeilen = [z for z in text.splitlines() if z.strip()]
+        if len(zeilen) > 2 and re.search(r"untergehen|buchanfang|skizze", zeilen[0], re.I):
+            text = "\n".join(zeilen[2:])
+
+    # Abschnittsueberschriften des Dokuments in ##-Absaetze.
+    muster = "|".join(re.escape(a) for a in _ABSchnitte_DOKUMENT)
+    teile = re.split(rf"(?=(?:{muster})\b)", text, flags=re.I)
+    absaetze: list[str] = []
+    for teil in teile:
+        teil = " ".join(str(teil).split())
+        if not teil:
+            continue
+        titel = next((a for a in _ABSchnitte_DOKUMENT
+                      if re.match(rf"^{re.escape(a)}\b", teil, re.I)), None)
+        if titel:
+            inhalt = re.sub(rf"^\s*{re.escape(titel)}\b\.?\s*", "", teil, count=1, flags=re.I).strip()
+            absaetze.append(f"## {titel}")
+            if inhalt:
+                absaetze.append(inhalt)
+        else:
+            absaetze.append(teil)
+    return "\n\n".join(absaetze).strip()
+
+
+def kapitel_aus_dokument(daten: dict[str, Any], kapitel: str | int, pfad: str | Path, *,
+                        modus: str = "anhaengen", titel: str | None = None,
+                        frage: str = "") -> str:
+    """Schreibt ein Kapitel aus einem Dokument (PDF/ODT/Word) in das Buch.
+
+    27.11.2026: Der Anhang „Wie Großreiche untergehen - Buchanfang.pdf“ ist
+    die Quelle fuer Kapitel 1. Bisher liest Synapse die Datei nicht und
+    erfindet dann allgemeine Weltreiche. Diese Funktion nimmt den Dokumenttext
+    direkt, ersetzt das Kapitel (modus="ersetzen") oder haengt es an.
+    """
+    from backend.knowledge import anhaenge
+
+    quelle = Path(str(pfad))
+    if not quelle.is_file():
+        raise BuchFehler(f"Dokument nicht gefunden: {quelle.name}")
+    roh = anhaenge.lesen(quelle, frage=frage, hoechstens=60000)
+    text = _kapitel_text_reinigen(roh)
+    if len(text.split()) < 80:
+        raise BuchFehler("Das Dokument liefert zu wenig Text - vielleicht ein Scan ohne Text-Ebene.")
+    i = kapitel_finden(daten, kapitel)
+    k = daten["kapitel"][i]
+    if titel:
+        k["titel"] = str(titel).strip()
+    elif not k["titel"].strip() or k["titel"].strip().lower().startswith("kapitel "):
+        # Ein rein nummerischer Titel wird mit dem dokumentinternen Titel verbessert.
+        dokumenttitel = ""
+        if re.search(r"Das\s+Römische\s+Reich", roh, re.I):
+            dokumenttitel = "Das Römische Reich"
+        elif "Römische Reich" in text:
+            dokumenttitel = "Das Römische Reich"
+        if dokumenttitel:
+            k["titel"] = dokumenttitel
+    if modus == "ersetzen":
+        k["text"] = text
+    else:
+        k["text"] = (k["text"].rstrip() + "\n\n" + text).strip()
+    stand = speichern(daten, fokus=k["titel"], tippen=True, bereiche=[(i, None)])
+    return (f"Kapitel {i + 1} „{k['titel']}“ {modus} aus „{quelle.name}“: "
+            f"{len(k['text'].split())} Wörter ({stand}).")
+
+
+_DOKUMENT_WORT = re.compile(
+    r"\b(dokumente?|datei(?:en)?|pdf|anhang(?:e)?|buchanfang|hochgeladen|uploaded)\b", re.I)
+_INFO_WORT = re.compile(
+    r"\b(infos?|angaben?|gegeben|dokumente?|dateien?|pdf|anhang(?:e)?|buchanfang)\b", re.I)
+_SCHRIFT_WORT = re.compile(
+    r"\b(schreib\w*|verfass\w*|ergänz\w*|ergaenz\w*|neu|ersetz\w*)\b", re.I)
+
+
+def dokument_zu_kapitel(text: str, daten: dict[str, Any]) -> tuple[int, Path] | None:
+    """Erkennt „Kapitel 1 aus dem Dokument/aus den Infos, die ich gegeben habe“.
+
+    Rueckgabe (Kapitelnummer, Pfad) oder None. Der Aufrufer liest dann direkt
+    mit kapitel_aus_dokument - das Modell bekommt den Text nicht als Bauchgefühl,
+    sondern die Datei als Quelle.
+    """
+    t = " ".join(str(text or "").split())
+    # "Schreib Kapitel 1, aber ohne Dokument" / "nicht aus dem PDF" ist kein
+    # Anhangs-Fall, sondern ein normaler Schreibauftrag.
+    if re.search(r"\b(?:ohne|auf wahlweise|kein)\s+(?:das\s+)?(?:dokument|pdf|anhang)\b"
+                 r"|\bnicht\s+(?:aus|mit)\s+(?:dem\s+|dem\s+)?(?:dokument|pdf|anhang)\b", t, re.I):
+        return None
+    # Der Anhang ist die Quelle, wenn Marc das Kapitel aus dem Text/Dokument
+    # ersetzt oder komplett neu schreibt - auch ohne das Wort "Dokument":
+    # "das erste Kapitel des Textes, das wir angefangen haben ... komplett neu"
+    # oder "das erste Kapitel im Text ersetzen".
+    erkennt_quelle = bool(_DOKUMENT_WORT.search(t) or _INFO_WORT.search(t)
+                         or re.search(r"nicht\s+(?:die\s+)?(?:infos|angaben)", t, re.I))
+    ersetzt_oder_neu = bool(re.search(
+        r"\b(?:ersetz\w*|komplett\s+neu|neu\s+schreib\w*|neu\s+mak\w*|"
+        r"im\s+Text|des\s+Textes|angefangen)\b", t, re.I))
+    if not (erkennt_quelle or ersetzt_oder_neu):
+        return None
+    if not re.search(r"\b(kapitel|buch)\b", t, re.I):
+        return None
+    if not _SCHRIFT_WORT.search(t) and not re.search(
+            r"nicht\s+(?:die\s+)?(?:infos|angaben)", t, re.I):
+        return None
+
+    from backend.knowledge import anhaenge
+
+    dateien = anhaenge.neueste(10)
+    if not dateien:
+        return None
+    pfad: Path | None = None
+    try:
+        pfad = anhaenge.finden(t)
+    except anhaenge.AnhangFehler:
+        pass
+    if pfad is None:
+        kandidaten = [p for p in dateien
+                      if p.suffix.lower() in {".pdf", ".odt", ".docx", ".rtf", ".txt"}]
+        if len(kandidaten) == 1:
+            pfad = kandidaten[0]
+        else:
+            # Kein Raten bei mehreren Dateien: nach den Worten aus der Anfrage.
+            for frage in ("Buchanfang", "Grossreich", "Weltreich", "Römisch", "Roman", "Anhang"):
+                try:
+                    pfad = anhaenge.finden(frage)
+                    break
+                except anhaenge.AnhangFehler:
+                    continue
+    if pfad is None:
+        return None
+    kapitel = 1
+    m = re.search(r"\bkapitel\s+(\d{1,2})\b", t, re.I)
+    if m:
+        kapitel = int(m.group(1))
+    elif re.search(r"\b(erste|erstes)\b", t, re.I) or re.search(r"\bchapter\s*1\b", t, re.I):
+        kapitel = 1
+    try:
+        kapitel_finden(daten, kapitel)
+    except Exception:  # noqa: BLE001 - existierendes Kapitel pruefen
+        return None
+    return kapitel, pfad
+
+
 def verfassen(daten: dict[str, Any], kapitel: str, unterkapitel: str = "", wunsch: str = "") -> str:
     """Schreibt ein Kapitel ohne Unterkapitel oder ein Unterkapitel neu und speichert es."""
 
@@ -1722,7 +1914,28 @@ def verfassen(daten: dict[str, Any], kapitel: str, unterkapitel: str = "", wunsc
     i = kapitel_finden(daten, kapitel)
     k = daten["kapitel"][i]
     benannt = [t for t, _ in _abschnitte(k["text"]) if t]
-    vorlage = vorbereitung(daten, str(i + 1), unterkapitel)
+    # "Komplett neu" / "im Text ersetzen" heisst das ganze Kapitel, nicht ein
+    # Unterkapitel. Sonst kommt hier der alte Fehler "alle Unterkapitel
+    # geschrieben", obwohl Marc den ganzen Kapiteltext ersetzen will.
+    ganzes_kapitel = bool(re.search(
+        r"\b(?:komplett\s+neu|im\s+Text\s+ersetzen|im\s+Text|des\s+Textes|"
+        r"angefangen|gesamtes\s+Kapitel|ganzes\s+Kapitel|ganz\s+der\s+Text)\b",
+        wunsch, re.I))
+    ersetzen = bool(re.search(
+        r"\b(neu schreiben|schreibe neu|ersetz\w*|vollständig(?:en)? (?:neue )?fassung|"
+        r"complett(?:e)? (?:neue )?fassung|komplett\s+neu)\b", wunsch, re.I)) or ganzes_kapitel
+    if benannt and not unterkapitel and (ersetzen or ganzes_kapitel):
+        from backend.knowledge.schreibstil import fuer_schreiben
+
+        gliederung = "; ".join(f"{n + 1}. {t}" for n, (t, _) in enumerate(_abschnitte(k["text"])) if t)
+        vorlage = (
+            f"BUCH: {daten['titel']} | KAPITEL {i + 1}: {k['titel']} | "
+            f"GESAMTES KAPITEL ERSETZEN (nicht nur ein Unterkapitel)\n"
+            f"Gliederung: {gliederung}\n\n"
+            f"BISHERIGER TEXT:\n{k['text'][:6000]}\n\n{fuer_schreiben()}"
+        )
+    else:
+        vorlage = vorbereitung(daten, str(i + 1), unterkapitel)
     ist_schluss = bool(_SCHLUSS.search(k["titel"])) and not unterkapitel
     if ist_schluss:
         vorlage = ("SCHLUSSKAPITEL DES BUCHS. Das Buch enthaelt bisher:\n" + buch_ueberblick(daten)
@@ -1731,27 +1944,92 @@ def verfassen(daten: dict[str, Any], kapitel: str, unterkapitel: str = "", wunsc
                   "gib einen begruendeten Ausblick. Etwa 700-1100 Woerter.").strip()
     ziel = (f"Unterkapitel „{unterkapitel}“ in Kapitel {i + 1} „{k['titel']}“" if unterkapitel and benannt
             else f"Kapitel {i + 1} „{k['titel']}“")
-    text = _modell_schreiben(f"Schreibe {ziel} neu, etwa 400-800 Woerter. {wunsch}".strip(), vorlage,
-                             schluss=ist_schluss)
+    aufzaehlung = bool(re.search(r"Kontinente.*Völker.*Sprachen.*Städte.*Häfen.*Menschen.*Religionen.*Götter",
+                                wunsch, re.I | re.S))
+    if aufzaehlung:
+        anweisung = (
+            f"Schreibe {ziel} als nummerierte Liste in der exakten Reihenfolge: "
+            "1 Kontinente, 2 Völker, 3 Sprachen, 4 Städte, 5 Häfen, 6 Menschen, "
+            "7 Religionen, 8 Götter. Jede Zeile: Kategorie – Anzahl mit Quelle [@schluessel]. "
+            "Wenn keine Quelle in der Vorlage steht, schreibe „Quelle: offen“ statt eines erfundenen [@schluessel]. "
+            "Keine Fließtext-Erweiterung, keine allgemeinen Sätze, keine Zusammenfassung. "
+            "Wenn eine Zahl nicht belegbar ist, schreibe „nicht belegbar“ statt zu erfinden. "
+            "Etwa 150-350 Wörter. " + wunsch
+        )
+    else:
+        anweisung = f"Schreibe {ziel} neu, etwa 400-800 Woerter. {wunsch}"
+    text = _modell_schreiben(anweisung, vorlage, schluss=ist_schluss)
     text = re.sub(r"^\s*#+\s.*\n+", "", text).strip()
+    text = re.sub(r"\n{3,}", "\n\n", text)
+    # Nummerierte Listen muessen eigene Absaetze bleiben, sonst fasst
+    # ohne_anweisungen sie zu einem Textblock zusammen.
+    text = re.sub(r"(?m)^\s*(\d{1,2})[.)]\s+", r"\n\n\1. ", text).strip()
     if benannt and unterkapitel:
         meldung = abschnitt_schreiben(daten, str(i + 1), unterkapitel, text, modus="ersetzen")
-    elif benannt:   # Kapitel mit Unterkapiteln, keines genannt: das naechste leere
-        j = next((n for n, (t, inh) in enumerate(_abschnitte(k["text"])) if t and len(inh.split()) < 30), None)
-        if j is None:
-            raise BuchFehler(f"Welches Unterkapitel von Kapitel {i + 1}? " + "; ".join(benannt))
-        meldung = abschnitt_schreiben(daten, str(i + 1), _abschnitte(k["text"])[j][0], text, modus="ersetzen")
+    elif benannt and not ersetzen:
+        # Ein bestehendes Unterkapitel wird ersetzt, wenn Marc eines nennt.
+        # Sonst wird ein neues angehängt - das alte Kapitel bleibt erhalten.
+        leer = next((n for n, (t, inhalt) in enumerate(_abschnitte(k["text"]))
+                        if t and _abschnitt_leer(t, inhalt)), None)
+        titel = "Römisches Reich" if re.search(r"römisch|roma", wunsch, re.I) else "Aufzählung"
+        teile = _abschnitte(k["text"])
+        vorhanden = next((n for n, (t, inhalt) in enumerate(teile) if t and t.lower() == titel.lower()), None)
+        if leer is not None and vorhanden is None:
+            meldung = abschnitt_schreiben(daten, str(i + 1), _abschnitte(k["text"])[leer][0], text, modus="ersetzen")
+        else:
+            if vorhanden is not None:
+                teile[vorhanden] = (titel, text)
+            else:
+                teile.append((titel, text))
+            k["text"] = _zusammensetzen(teile)
+            meldung = kapitel_schreiben(daten, str(i + 1), k["text"], modus="ersetzen")
     else:
         meldung = kapitel_schreiben(daten, str(i + 1), text, modus="ersetzen")
-    anfang = " ".join(text.split()[:25])
     hinweise = verweise_pruefen(daten, text)
-    return (f"GESCHRIEBEN UND IM BUCH GESPEICHERT: {meldung} Anfang: „{anfang} …“"
-            + ("\nHinweise: " + "; ".join(hinweise) if hinweise else "")
-            + "\nSag Marc in ein, zwei Saetzen, dass der Text im Buch steht und worum es geht - lies ihn NICHT vor.")
+    if aufzaehlung and not re.search(r"\[@[^\]]+\]", text):
+        hinweise.append("Für die Zahlen fehlen noch Quellen. Bitte 'Literaturrecherche zu Kapitel 1' sagen.")
+    hinweise = list(dict.fromkeys(hinweise))
+    return (f"Buch aktualisiert: {meldung}"
+            + (f"\nHinweise: {'; '.join(hinweise)}" if hinweise else ""))
 
 
 _SCHREIBVERB = re.compile(r"\b(schreib\w*|verfass\w*|formulier\w*|überarbeit\w*|ueberarbeit\w*|ausarbeit\w*|"
-                          r"entwirf|entwerf\w*|neu machen|neue fassung|umschreib\w*|ausformulier\w*)\b", re.I)
+                          r"entwirf|entwerf\w*|neu machen|neue fassung|umschreib\w*|ausformulier\w*|"
+                          r"ergänz\w*|ergaenz\w*|aufzähl\w*|aufzaehl\w*)\b", re.I)
+_AUFZAHLUNG = re.compile(r"\b(aufzählung|aufzaehlung|aufzählen|aufzaehlen|auflisten|liste)\b", re.I)
+_ERGANZEN = re.compile(r"\b(ergänz\w*|ergaenz\w*|aufnehmen|einbau\w*|ins dokument|im dokument|"
+                      r"in den text|im text|reinschreiben)\b", re.I)
+
+
+def _wunsch_kürzen(text: str) -> str:
+    """Zieht den eigentlichen Schreibauftrag aus einem lauten Gesprächssatz.
+
+    „Synapse, ich möchte, dass du recherchierst ... Das Römische Reich umfasste
+    Anzahl Kontinente, dann Anzahl Völker ...“ wird zu der konkreten Liste.
+    Wenn keine Liste erkennbar ist, bleibt der Satz stehen.
+    """
+
+    w = " ".join(str(text or "").split())
+    if not w:
+        return ""
+    # Der klarste Fall: ein Satz ab „Das Römische Reich ...“ mit der Kategorienliste.
+    m = re.search(r"(Das\s+Römische\s+Reich[^.]*\.)", w, re.I)
+    if m and re.search(r"Kontinente|Völker|Sprachen|Städte|Häfen|Menschen|Religionen|Götter", m.group(1), re.I):
+        w = m.group(1)
+    else:
+        kategorien = (r"Kontinente", r"Völker", r"Sprachen", r"Städte", r"Häfen", r"Menschen", r"Religionen", r"Götter")
+        stellen = [x.start() for k in kategorien for x in re.finditer(k, w, re.I)]
+        if len(stellen) >= 4:
+            start = max(0, min(stellen) - 120)
+            # Am Satzanfang ansetzen, damit kein halber Satz übrig bleibt.
+            start = max(w.rfind(". ", 0, start) + 2, start)
+            ende = min(len(w), max(stellen) + 120)
+            w = w[start:ende]
+            w = re.sub(r"\s+(Das wäre der Text[^\n]*|Ich wiederhole[^\n]*|Nur schreiben[^\n]*).*$", "",
+                       w, flags=re.I | re.S)
+    if re.search(r"römisch|roma", w, re.I) and not re.match(r"^(das )?römische? reich", w, re.I):
+        w = "Römisches Reich: " + w
+    return w.strip(" ,.;:")
 
 
 def schreibauftrag_verstehen(text: str, daten: dict[str, Any]) -> dict[str, str] | None:
@@ -1759,7 +2037,11 @@ def schreibauftrag_verstehen(text: str, daten: dict[str, Any]) -> dict[str, str]
 
     t = " ".join(str(text or "").split())
     klein = t.lower()
-    if re.search(r"\b(literatur|quellen|recherch|untertitel|notiz)\w*", klein):
+    schreibakt = bool(_SCHREIBVERB.search(t) or _AUFZAHLUNG.search(t) or _ERGANZEN.search(t)
+                     or "gefällt mir nicht" in klein or "gefaellt mir nicht" in klein)
+    # Reine Recherche-Anfragen gehen nicht in den Schreibauftrag. Ein Satz wie
+    # „ich möchte recherchieren und Kapitel 1 ergänzen“ ist aber ein Schreibauftrag.
+    if not schreibakt and re.search(r"\b(literatur|quellen|recherch|untertitel|notiz)\w*", klein):
         return None
     # 27.11.2026: "Wir brauchen noch ein abschliessendes Kapitel, einen Ausblick" / "Erstelle Kapitel 8"
     if "kapitel" in klein and (_SCHLUSS.search(t) or re.search(r"\b(erstell|brauch|leg\w* .{0,20}an|neues)\w*", klein)):
@@ -1769,12 +2051,15 @@ def schreibauftrag_verstehen(text: str, daten: dict[str, Any]) -> dict[str, str]
         if m and int(m.group(1)) == len(daten["kapitel"]) + 1:
             return {"kapitel": m.group(1), "unterkapitel": "", "wunsch": t}
     neu = re.search(r"\bneue[nrs]?\s+(einleitung|vorwort|fassung|version)", klein)
-    if not (_SCHREIBVERB.search(t) or neu or "gefällt mir nicht" in klein or "gefaellt mir nicht" in klein):
+    if not (schreibakt or neu or "gefällt mir nicht" in klein or "gefaellt mir nicht" in klein):
         return None
-    wunsch = t
+    wunsch = _wunsch_kürzen(t)
     m = re.search(r"\b(?:unter)?kapitel\s*(\d{1,2})(?:\.(\d{1,2}))?", klein)
     if m:
         return {"kapitel": m.group(1), "unterkapitel": m.group(2) or "", "wunsch": wunsch}
+    # „Schreibe jetzt Kapitel.“ ohne Nummer: wenn genau ein Kapitel existiert, ist das es.
+    if "kapitel" in klein and len(daten["kapitel"]) == 1:
+        return {"kapitel": "1", "unterkapitel": "", "wunsch": wunsch}
     for wort in ("einleitung", "vorwort", "schluss", "nachwort", "fazit"):
         if wort in klein:
             for k in daten["kapitel"]:
@@ -2142,6 +2427,17 @@ def _zurueck_zu_markup(absaetze: list[dict[str, Any]], zuordnung: list[str]) -> 
     return "\n\n".join(zeilen)
 
 
+def _bloecke_leer(blöcke) -> bool:
+    """True, wenn ein ODT-Abschnitt leer oder nur ein Platzhalter ist."""
+
+    if not blöcke:
+        return True
+    texte = [str(b.get("text") or "") for b in blöcke if b.get("art") == "p"]
+    if not any(" ".join(t.split()) for t in texte):
+        return True
+    return all(_abschnitt_leer("", t) for t in texte if " ".join(t.split()))
+
+
 def aus_dokument_uebernehmen(daten: dict[str, Any], dokument_xml: str) -> int:
     """Uebernimmt Marcs Korrekturen aus dem Dokument. Rueckgabe: Zahl geaenderter Abschnitte."""
 
@@ -2163,6 +2459,11 @@ def aus_dokument_uebernehmen(daten: dict[str, Any], dokument_xml: str) -> int:
             im_ref = _abschnitt_aus(ref, kopf, nur_text=True)
             if im_dok is None or im_ref is None:
                 neu_teile.append((titel, inhalt))
+                continue
+            if _bloecke_leer(im_dok):
+                # Ein leeres bzw. Platzhalter-Dokument darf einen gefuellten
+                # Buchabschnitt nicht leeren oder ersetzen. Eigene Loeschungen
+                # laufen ueber die explizite Buchaktion.
                 continue
             vergleich = lambda bl: [(b.get("stil"), b["text"]) for b in bl if b["art"] == "p" and b["text"].strip()]
             if vergleich(im_dok) != vergleich(im_ref):

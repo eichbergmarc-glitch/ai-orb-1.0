@@ -387,9 +387,47 @@ def gebiet_lernen(gebiet: dict[str, Any], stand: dict[str, Any], *, pro_quelle: 
     protokoll = stand.setdefault("protokoll", [])
     heute = time.strftime("%Y-%m-%d")
     for karte in karten:
-        protokoll.append({"tag": heute, "gebiet": gebiet["name"], "titel": karte["titel"], "url": karte["url"], "art": karte["art"]})
+        protokoll.append({
+            "tag": heute,
+            "gebiet": gebiet["name"],
+            "titel": karte["titel"],
+            "url": karte["url"],
+            "art": karte["art"],
+            "text": karte["text"][:2000],
+        })
     stand["protokoll"] = protokoll[-1500:]
     return karten
+
+
+def karte_kern(text: str, max_zeichen: int = 400) -> str:
+    """Nur der Erkenntnisteil, ohne Einordnung/Gebiet/Original zum Vorlesen."""
+
+    kern = " ".join(str(text or "").split(" Einordnung:")[0].split())
+    if len(kern) > max_zeichen:
+        kern = kern[: max_zeichen - 1].rsplit(" ", 1)[0] + " …"
+    return kern
+
+
+def einordnung_der_karte(text: str) -> str:
+    """Die Quellen-Einordnung (Zeitschrift, Vorabdruck, Nachricht)."""
+
+    _, _, rest = str(text or "").partition(" Einordnung:")
+    einordnung = " ".join(rest.split(" Gebiet:", 1)[0].split())
+    return einordnung.rstrip(".")[:160]
+
+
+def bericht_kurz(neu: list[dict[str, str]], hoechstens: int = 3) -> str:
+    """Ein kurzer gesprochener Auszug aus den neuesten Karten."""
+
+    if not neu:
+        return ""
+    zeilen = []
+    for eintrag in neu[:hoechstens]:
+        zeilen.append(
+            f"{eintrag.get('gebiet', 'Forschung')}: {eintrag.get('titel', 'Unbekannt')} "
+            f"– {karte_kern(eintrag.get('text', ''), 220) or 'ohne Details'}"
+        )
+    return " Am wichtigsten: " + " | ".join(zeilen)
 
 
 def lauf(*, nur: str = "", pro_quelle: int | None = None) -> dict[str, Any]:
@@ -404,16 +442,19 @@ def lauf(*, nur: str = "", pro_quelle: int | None = None) -> dict[str, Any]:
                 {"name": nur, "suche": nur, "news": nur, "quellen": ["openalex", "arxiv", "europepmc", "news"]}
             ]
         bericht: dict[str, int] = {}
+        neu: list[dict[str, str]] = []
         for gebiet in auswahl:
             karten = gebiet_lernen(gebiet, stand, pro_quelle=pro)
             bericht[gebiet["name"]] = len(karten)
+            for karte in karten:
+                neu.append({**karte, "gebiet": gebiet["name"]})
             stand_schreiben(stand)
         if not nur:
             stand["letzter_lauf"] = time.time()
         stand_schreiben(stand)
     gesamt = sum(bericht.values())
     logger.info("Forschungslauf: %d neue Karten (%s).", gesamt, ", ".join(f"{k}: {v}" for k, v in bericht.items() if v))
-    return {"gesamt": gesamt, "gebiete": bericht}
+    return {"gesamt": gesamt, "gebiete": bericht, "neu": neu}
 
 
 def neues(*, tage: int = 7, gebiet: str = "", hoechstens: int = 12) -> list[dict[str, str]]:
@@ -512,7 +553,14 @@ def hintergrund_starten() -> None:
                 stand = stand_lesen()
                 takt = float(_config("takt_stunden", 24)) * 3600
                 if time.time() - float(stand.get("letzter_lauf", 0) or 0) >= takt:
-                    lauf()
+                    bericht = lauf()
+                    if bericht.get("gesamt") and bool(_config("tagesbericht", True)):
+                        from backend.research.melden import melden
+
+                        melden(
+                            f"Der Forschungslauf ist fertig: {bericht['gesamt']} neue "
+                            f"Erkenntnisse aufgenommen.{bericht_kurz(bericht.get('neu', []))}"
+                        )
                 stand = stand_lesen()
                 woche = time.strftime("%G-%V")
                 if (time.localtime().tm_wday == int(_config("bericht_wochentag", 6))

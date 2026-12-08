@@ -15,9 +15,13 @@ gebaut hatte, und jede Zurückweisung steht hier als Test:
 
 from __future__ import annotations
 
+import asyncio
+import base64
 import uuid
 
 import pytest
+
+import backend.tools.studium_tools as studi_tools
 
 from backend.studium.landkarte import (
     TIEFEN,
@@ -32,7 +36,7 @@ from backend.studium.landkarte import (
 )
 from backend.studium.lernstand import Lernstand
 from backend.studium.mitlesen import einschaetzung_im_klartext, mitlesen
-from backend.studium.praesentation import Folie, Praesentation
+from backend.studium.praesentation import Folie, Praesentation, datei_url
 from backend.studium.zeigen import lohnt_sich
 from backend.utils.paths import get_data_dir
 
@@ -335,6 +339,36 @@ def test_die_seite_traegt_alles_in_sich():
     assert "<script src" not in seite and "<link" not in seite
 
 
+def test_browser_url_ist_fuer_windows_und_leerzeichen_gueltig(tmp_path):
+    ziel = tmp_path / "Vorlesung mit Leerzeichen.html"
+    ziel.write_text("<!doctype html>", encoding="utf-8")
+
+    url = datei_url(ziel)
+
+    assert url.startswith("file:///")
+    assert "\\" not in url
+    assert " " not in url  # as_uri maskiert Leerzeichen als %20
+    assert url == ziel.resolve().as_uri()
+
+
+def test_praesentation_oeffnet_mit_gueltiger_datei_url(tmp_path, monkeypatch):
+    import backend.tools.studium_tools as studi_tools
+
+    ziel = tmp_path / "Vorlesung.html"
+    ziel.write_text("<!doctype html>", encoding="utf-8")
+    aufgerufen = {}
+
+    def oeffnen(url, new=0):
+        aufgerufen["url"] = url
+        return True
+
+    monkeypatch.setattr("webbrowser.open", oeffnen)
+
+    assert studi_tools._oeffnen(ziel) is True
+    assert aufgerufen["url"] == ziel.resolve().as_uri()
+    assert "\\" not in aufgerufen["url"]
+
+
 def test_spitze_klammern_zerlegen_die_seite_nicht():
     p = Praesentation(titel="Probe")
     p.hinzufuegen(Folie(titel="<script>alert(1)</script>", punkte=("a & b",)))
@@ -346,6 +380,90 @@ def test_ein_fehlendes_bild_verhindert_keine_folie(tmp_path):
     p.hinzufuegen(Folie(titel="Mit Bild", bild=str(tmp_path / "weg.png")))
     seite = p.html()
     assert "Mit Bild" in seite and "<img" not in seite
+
+
+#: Ein winziges, echtes PNG (1x1, rot) - genug fuer das Einbetten.
+_PNG = base64.b64decode(
+    "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR4nGP4z8DwHwAFAAH/"
+    "q842iQAAAABJRU5ErkJggg=="
+)
+
+
+def test_tafel_bildbegriffe_nutzen_den_breiteten_grundthema():
+    from backend.studium.vorlesungs_bilder import tafel_bildbegriffe
+
+    begriffe = tafel_bildbegriffe(
+        "Mittelalter Periodisierung der Geschichte. "
+        "Die Rolle der Kirche im Mittelalter.",
+        "Thema: Mittelalter",
+        "Mittelalter Periodisierung der Geschichte",
+    )
+
+    assert begriffe[0] == "Mittelalter Periodisierung der Geschichte"
+    assert begriffe[1] == "Mittelalter"
+    assert "Mittelalter Periodisierung" in begriffe
+
+
+def test_kurzer_bildbegriff_trefft_das_grundthema_nicht_das_abstrakte_enden():
+    from backend.tools.studium_tools import _kurzer_bildbegriff
+
+    assert _kurzer_bildbegriff("Mittelalter Periodisierung") == "Mittelalter"
+    assert _kurzer_bildbegriff("Die Rolle der Kirche") == "Kirche"
+    assert _kurzer_bildbegriff("") == ""
+
+
+def test_folien_zeugen_ohne_bildbegriff_automatisch_ein_bild(
+    tmp_path, monkeypatch
+):
+    pfade = []
+    for nummer in range(1, 4):
+        pfad = tmp_path / f"bild-{nummer}.png"
+        pfad.write_bytes(_PNG)
+        pfade.append(pfad)
+
+    monkeypatch.setattr("backend.utils.paths.get_data_dir", lambda: tmp_path)
+    geoeffnet: list = []
+    monkeypatch.setattr(
+        studi_tools,
+        "_oeffnen",
+        lambda pfad: (geoeffnet.append(pfad), True)[1],
+    )
+    monkeypatch.setattr(
+        studi_tools,
+        "_bild_besorgen",
+        lambda begriff, nummer, kontext="": (str(pfade[min(nummer, 2)]), "Bild"),
+    )
+
+    ergebnis = asyncio.run(
+        studi_tools.FolienZeigen(
+            Lernstand(dateiname="test-folien-bilder.json")
+        ).execute(
+            {
+                "titel": "Mittelalter",
+                "folien": [
+                    {
+                        "titel": "Mittelalter Periodisierung",
+                        "punkte": ["Epochen", "Merkmale"],
+                    },
+                    {
+                        "titel": "Die vier Ursachen",
+                        "punkte": ["Material", "Form"],
+                    },
+                    {
+                        "titel": "Die Rolle der Kirche",
+                        "punkte": ["Kirche", "Gewalt"],
+                    },
+                ],
+            }
+        )
+    )
+
+    assert ergebnis.ok
+    assert len(geoeffnet) == 1
+    seite = geoeffnet[0].read_text(encoding="utf-8")
+    assert seite.count("data:image/png;base64") >= 3
+    assert "Mittelalter Periodisierung" in seite
+    assert "Die Rolle der Kirche" in seite
 
 
 def test_benannte_fachpunkte_werden_als_lesbare_karten_dargestellt():
@@ -608,6 +726,16 @@ def test_kurze_namen_zaehlen_nur_als_ganzes_wort():
     # gelten nur als exaktes Wort, laengere auch als Wortanfang.
     assert thema_suchen("Was sagt Kant dazu?") is not None
     assert thema_suchen("Wie viele Kantone hat die Schweiz?") is None
+
+
+def test_mittelalter_und_markus_gabriel_haben_eigene_themen():
+    mittelalter = thema_suchen("Halte mir eine Vorlesung über das Mittelalter")
+    assert mittelalter is not None
+    assert mittelalter[1].kennung == "ges-mittelalter"
+
+    gabriel = thema_suchen("erzähl etwas von Markus Gabriel")
+    assert gabriel is not None
+    assert gabriel[1].kennung == "phi-gegenwart"
 
 
 def test_die_interessen_des_benutzers_stehen_auf_der_karte():

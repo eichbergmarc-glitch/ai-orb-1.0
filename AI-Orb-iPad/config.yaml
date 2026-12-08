@@ -1153,9 +1153,12 @@ voice:
   vorlesung:
     # Genug Raum, damit eine angekuendigte feste Aufzaehlung nicht mitten
     # im dritten Punkt abbricht; weiterhin kurz genug fuer fluessige Sprache.
-    abschnitt_max_tokens: 420
+    # Ziel: je Abschnitt etwa 200 bis 300 gesprochene Woerter (1,5 bis 2,5
+    # Minuten). 36 Abschnitte ergeben je nach Tempo etwa 50 bis 85 Minuten
+    # Gespraechslaenge - eine echte Vorlesung statt eines kurzen Vortrags.
+    abschnitt_max_tokens: 520
     pause_sekunden: 2.5
-    max_abschnitte: 24
+    max_abschnitte: 36
   # Gesamtschalter der Sprachsteuerung.
   enabled: true
   # Beim Start selbsttaetig zuhoeren. Es wird vorher nach dem Mikrofon gefragt.

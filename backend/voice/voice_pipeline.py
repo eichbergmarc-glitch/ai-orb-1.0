@@ -294,6 +294,7 @@ class VoicePipeline:
         security: SecurityEngine,
         answer: Callable[..., Awaitable[tuple[str, bool]]],
         answer_stream: Any | None = None,
+        orchestrator: Any | None = None,
         loop: asyncio.AbstractEventLoop | None = None,
     ) -> None:
         """
@@ -315,6 +316,9 @@ class VoicePipeline:
         self._event_bus = event_bus
         self._security = security
         self._answer = answer
+        #: Der Orchestrator, damit die Vorlesung das allgemeine Mitlesen
+        #: abschalten kann - sie liest mit ihrem eigenen Thema.
+        self.orchestrator = orchestrator
         #: Optionaler Streaming-Weg: liefert die Antwort in Stücken, damit
         #: der Orb den ersten Satz spricht, während er den Rest noch denkt.
         self._answer_stream = answer_stream
@@ -636,6 +640,17 @@ class VoicePipeline:
         self._fremd_mindestsicherheit = float(
             config.get("voice.interrupt_min_confidence", 0.45)
         )
+        #: Ab dieser Sicherheit genuegt EIN Hörfenster mit fremder Rede.
+        #:
+        #: Der Vergleich mit dem eigenen Satz ist seit 28.11.2026 deutlich
+        #: staerker geworden (Aehnlichkeit statt exakter Wortmenge). Ein
+        #: sehr sicheres Fenster mit Worten, die dem Orb nicht aehnlich sind,
+        #: ist deshalb fast sicher die Stimme des Benutzers - nicht ein
+        #: Halluzinations-Auswurf. Ein einziges Fenster spart bis zu eine
+        #: Sekunde gegenueber der Zwei-Fenster-Regel.
+        self._interrupt_min_confidence_fast = float(
+            config.get("voice.interrupt_min_confidence_fast", 0.75)
+        )
         #: Ab welcher Stimm-Aehnlichkeit ein Hoerfenster die laufende Rede
         #: ABBRICHT - bewusst HOCH und getrennt von der Akzeptanzschwelle
         #: der Sprechererkennung.
@@ -841,6 +856,16 @@ class VoicePipeline:
             0.5, float(config.get("voice.vorlesung.pause_sekunden", 2.5))
         )
         self._vorlesung_task: asyncio.Task[None] | None = None
+
+    def set_lernstand(self, lernstand: Any) -> None:
+        """Hängt den Wissensstand an die laufende Vorlesung.
+
+        Der Stand ist derselbe, den der Orchestrator aus dem Gespräch füttert.
+        Die Vorlesung liest damit mit, was bereits berührt ist - und merkt
+        sich, was der Nutzer in der Vorlesung sagt.
+        """
+
+        self._vorlesung.lernstand = lernstand
 
     # --- Lebenszyklus ------------------------------------------------------------------
 
@@ -1233,6 +1258,11 @@ class VoicePipeline:
             return
         asyncio.run_coroutine_threadsafe(self._check_stop_window(path), self._loop)
 
+    def _vorlesung_laeuft(self) -> bool:
+        """Ist gerade eine Vorlesung im Automatikmodus laufen?"""
+
+        return bool(getattr(getattr(self, "_vorlesung", None), "aktiv", False))
+
     async def _check_stop_window(self, window: Path) -> None:
         """Prüft ein Hörfenster auf das Stop-Wort.
 
@@ -1415,7 +1445,33 @@ class VoicePipeline:
                             )
                             self.interrupt()
                             return
-                        if sicher and self._ist_fremde_rede(transcript.text):
+                        # In einer laufenden Vorlesung zaehlt nur noch das
+                        # Stop-Wort, eine verifizierte Stimme oder ein klarer
+                        # Zwischenruf. Whisper erfindet bei Stille oder Musik
+                        # sehr sichere Sätze (Sicherheit 0,90) und schickt sie
+                        # hier als "fremde Rede" durch - der 08.12.2026 zeigte das
+                        # mehrfach und die Vorlesung brach dabei ständig ab.
+                        # Deshalb diese Falle in einer Vorlesung nicht mehr tragen.
+                        fremd = (
+                            sicher
+                            and not self._vorlesung_laeuft()
+                            and self._ist_fremde_rede(transcript.text)
+                        )
+                        if fremd and sicherheit >= self._interrupt_min_confidence_fast:
+                            # Ein einziges, sehr sicheres Fenster genügt:
+                            # Der Vergleich mit dem eigenen Satz faengt das
+                            # Echo ab, und ein Halluzinations-Auswurf ist
+                            # bei so hoher Sicherheit unwahrscheinlich.
+                            logger.info(
+                                "Fremde Rede in einem sehr sicheren Hörfenster "
+                                "(Sicherheit %.2f, %r) – die Sprachausgabe "
+                                "wird beendet.",
+                                sicherheit,
+                                transcript.text[:60],
+                            )
+                            self.interrupt()
+                            return
+                        if fremd:
                             self._fremd_folge += 1
                         else:
                             self._fremd_folge = 0
@@ -2910,11 +2966,14 @@ class VoicePipeline:
             text = self._vorlesung.fortsetzen()
             vorlesungszug = bool(text)
         elif self._vorlesung.aktiv:
-            # Eine Frage oder Bemerkung stoppt die aktuelle Rede, aber nicht
-            # die Sitzung. Nach der Antwort setzt der finally-Block des
-            # Hoerfensters den Folgezeitgeber erneut. Nur ein ausdrueckliches
-            # Stop/Pause oben beendet die automatische Fortsetzung.
-            self._vorlesung.benutzer_unterbricht()
+            # Eine Wortmeldung wird dem Lernstand zugerechnet, aber nicht
+            # beantwortet. Eine laufende Vorlesung soll nicht bei jedem
+            # Zwischenruf aussetzen; der Folgeabschnitt startet automatisch
+            # weiter. Nur ein ausdrueckliches Stopp/Pause oben beendet sie.
+            # Ein Abschied haengt durch (Schlafen) statt der Antwort.
+            self._vorlesung.benutzer_unterbricht(text)
+            if not self._is_dismissal(text):
+                return
 
         if self._is_dismissal(text):
             # Ruhe ist mehr als Schlaf: Bei freier Ansprache wuerde die
@@ -2937,7 +2996,17 @@ class VoicePipeline:
             self._awake_until = 0.0
             return
 
-        await self._respond(text, turn, vorlesungszug=vorlesungszug)
+        # Eine Wortmeldung waehrend der Vorlesung wird dem Wissensmodell
+        # mit dem richtigen Thema eingetragen. Der Orchestrator wird dafür
+        # ueber _respond kurz gesperrt - sonst zaehlt er dieselbe Aeusserung
+        # einmal allgemein und einmal fachlich.
+        im_vorlesungsgespraech = bool(self._vorlesung.aktiv and not vorlesungszug)
+        await self._respond(
+            text,
+            turn,
+            vorlesungszug=vorlesungszug,
+            im_vorlesungsgespraech=im_vorlesungsgespraech,
+        )
 
     async def _menue_befehl(self, text: str) -> bool:
         """Oeffnet oder schliesst das Ringmenue direkt per Sprache."""
@@ -3019,6 +3088,7 @@ class VoicePipeline:
         turn: VoiceTurn,
         *,
         vorlesungszug: bool = False,
+        im_vorlesungsgespraech: bool = False,
     ) -> None:
         """Holt eine Antwort und spricht sie."""
 
@@ -3037,6 +3107,12 @@ class VoicePipeline:
         self._processing = True
         response_completed = False
         answer = ""
+        # „Nicht vorlesen, nur schreiben“ beim Buchschreiben: Der Text
+        # landet im Dokument und im Chat, nicht im Lautsprecher.
+        schweigen = bool(re.search(r"nicht\s+(?:vorlesen|aussprechen|sprechen)", text, re.I)
+                        and re.search(r"kapitel|dokument|buch|schreiben|ergänz", text, re.I))
+        if schweigen:
+            logger.info("Buchschreiben ohne Vorlesen: Antwort bleibt auf dem Bildschirm.")
         # Die eigene Aufgabe merken: Ein "Stop" waehrend des Denkens bricht
         # genau sie ab (siehe verarbeitung_abbrechen).
         self._antwort_task = asyncio.current_task()
@@ -3069,8 +3145,16 @@ class VoicePipeline:
             # mit Absicht, Gedächtnis, Professor und Werkzeugen.
             gesprochen = False
             self._satzstrom_starten()
+            if im_vorlesungsgespraech and self.orchestrator is not None:
+                self.orchestrator.set_in_vorlesung(True)
             try:
-                answer, _ = await self._answer(text, on_speech=self._sprich_satz)
+                try:
+                    answer, _ = await self._answer(
+                        text, on_speech=self._nichts_sprechen if schweigen else self._sprich_satz
+                    )
+                finally:
+                    if im_vorlesungsgespraech and self.orchestrator is not None:
+                        self.orchestrator.set_in_vorlesung(False)
             except Exception:  # noqa: BLE001
                 logger.exception("Die Antwort konnte nicht erzeugt werden.")
                 answer = (
@@ -3099,7 +3183,10 @@ class VoicePipeline:
             gesprochenes_answer = (
                 answer if vorlesungszug else _gesprochene_kurzfassung(answer)
             )
-            response_completed = await self._say(gesprochenes_answer)
+            if schweigen:
+                response_completed = True
+            else:
+                response_completed = await self._say(gesprochenes_answer)
         finally:
             self._processing = False
             self._antwort_task = None
@@ -3116,7 +3203,7 @@ class VoicePipeline:
                     "voice.response.finished",
                     {"completed": response_completed},
                 )
-            if vorlesungszug:
+            if vorlesungszug and not im_vorlesungsgespraech:
                 erfolgreich = bool(
                     turn.answered
                     and response_completed
@@ -3779,7 +3866,8 @@ class VoicePipeline:
     )
     _ZWISCHENRUFE = re.compile(
         r"\b(nein|warte|wart mal|halt stop|moment mal|hoer auf|hör auf|hoer mal|hör mal|sei still|"
-        r"ruhe|genug|aufhoeren|aufhören|unterbrich|nicht weiter|falsch|stopp?)\b",
+        r"ruhe|genug|aufhoeren|aufhören|unterbrich(e|en)?|unterbreche|unterbrechen|stoppen|hör nicht mehr|nicht mehr|lass das|hinweg|"
+        r"nicht weiter|falsch|stopp?)\b",
         re.I,
     )
 

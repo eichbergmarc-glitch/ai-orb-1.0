@@ -16,9 +16,15 @@ def test_lehrtafel_begrenzt_uebersicht_auf_vier_karten() -> None:
     assert ".slice(0, 4)" in QUELLE
 
 
-def test_lehrtafel_bleibt_auf_kleinem_bildschirm_kompakt() -> None:
-    assert "display.workArea.width * 0.72" in QUELLE
-    assert "display.workArea.height * 0.78" in QUELLE
+def test_lehrtafel_oeffnet_im_browser_ohne_eigenes_fenster() -> None:
+    """Die Tafel ist eine lokale Browseransicht, kein separates Desktop-Fenster."""
+
+    assert "http.createServer" in QUELLE
+    assert "shell.openExternal" in QUELLE
+    assert "127.0.0.1" in QUELLE
+    assert "new BrowserWindow" not in QUELLE
+    assert 'fetch("/state"' in QUELLE
+    assert "http-equiv=\"refresh\"" not in QUELLE
 
 
 def test_explizite_aufzaehlung_bekommt_ein_semantisches_kartenlayout() -> None:

@@ -1330,6 +1330,19 @@ class ToolEngine:
 
         return await self._execute(ToolCall(tool=name, arguments=arguments), actor)
 
+    def _forschungsbericht_angefragt(self, text: str, history: list[Any]) -> bool:
+        try:
+            from backend.tools.forschung_tools import forschungsbericht_angefragt
+
+            verlauf = " ".join(
+                str(getattr(m, "content", "") or "")
+                for m in history[-8:]
+                if getattr(m, "role", "") == "user"
+            )
+            return forschungsbericht_angefragt(text, verlauf)
+        except Exception:  # noqa: BLE001
+            return False
+
     async def continue_with_tools(
         self,
         messages: list[Any],
@@ -1522,6 +1535,41 @@ class ToolEngine:
                         len(text),
                         text[:220].replace("\n", " | "),
                     )
+                    if self._forschungsbericht_angefragt(text, history) and not runs:
+                        try:
+                            run = await self._execute(
+                                ToolCall("forschung_neues", {"tage": 7}), "gespraech"
+                            )
+                            runs.append(run)
+                            if run.result.ok and run.result.output:
+                                from backend.orchestrator.providers.base_provider import ChatMessage
+
+                                history = history + [
+                                    ChatMessage(role="assistant", content=text),
+                                    ChatMessage(
+                                        role="user",
+                                        content=(
+                                            "Die Werkzeugdaten liegen bereits vor. Antworte "
+                                            "jetzt direkt daraus, ohne weitere Werkzeuge, in "
+                                            "gesprochener Sprache. Nenne die wichtigsten neuen "
+                                            "Erkenntnisse mit Gebiet, Titel und Quelle; markiere "
+                                            "Vorabdrucke. Keine Arbeitsanweisungen oder URLs "
+                                            "wörtlich vorlesen.\n\n"
+                                            + run.result.output[:9000]
+                                        ),
+                                    ),
+                                ]
+                                antwort = await self._providers.chat(history)
+                                endtext = strip_tool_calls(
+                                    getattr(antwort, "text", "") or ""
+                                ).strip()
+                                if len(endtext) >= 20 and not _klingt_nach_ausrede(endtext):
+                                    logger.info(
+                                        "Forschungsbericht aus vorab abgefragten Daten neu formuliert."
+                                    )
+                                    return endtext, runs
+                        except Exception:  # noqa: BLE001
+                            logger.exception("Forschungsbericht-Vorabruf fehlgeschlagen.")
                     # Das Werkzeug lief bereits erfolgreich VOR dem Modell.
                     # Behauptet das Modell danach trotzdem, es habe keinen
                     # Internet-/Werkzeugzugriff, ist Nachhaken sinnlos: Die

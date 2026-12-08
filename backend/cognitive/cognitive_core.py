@@ -707,6 +707,27 @@ class CognitiveCore:
             )
             return "\n".join(lines)
 
+        if "synapse" in lowered or "trainiert" in lowered:
+            status = self._providers.status()
+            active = str(status.get("active") or "")
+            modell = str(status.get("active_model") or "")
+            lokal = "synapse_lokal" in (status.get("local_providers") or [])
+            if active == "synapse_lokal":
+                return (
+                    "Synapse ist gerade mein aktiver Ansprechpartner. "
+                    f"Modell: {modell}."
+                )
+            if lokal:
+                return (
+                    "Nein. Gerade nutze ich "
+                    f"{active or 'ein anderer Anbieter'} {modell}. "
+                    "Synapse ist als lokale Reserve konfiguriert, aber nicht aktiv."
+                )
+            return (
+                f"Synapse ist gerade nicht als lokales Modell konfiguriert. "
+                f"Gerade nutze ich {active or 'ein anderer Anbieter'} {modell}."
+            )
+
         if "modell" in lowered or "provider" in lowered or "ki" in lowered:
             status = self._providers.status()
             health = status["health"].get(str(status["active"]), {})

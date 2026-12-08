@@ -250,6 +250,7 @@ async def test_bildfund_wird_mit_nachweis_an_lehrtafel_gemeldet(tmp_path) -> Non
     orchestrator._event_bus = bus
     orchestrator._vorlesungsbild_cache = {}
     orchestrator._vorlesungsbild_generation = 1
+    orchestrator._config = {"studium.tafelplan": False}
 
     await orchestrator._vorlesungsbild_aktualisieren(
         "Marie Curie untersuchte die Radioaktivität.",
@@ -262,6 +263,87 @@ async def test_bildfund_wird_mit_nachweis_an_lehrtafel_gemeldet(tmp_path) -> Non
     assert "Wikimedia Commons" in gesehen[0]["caption"]
     assert gesehen[0]["topic"] == "Geschichte der Radioaktivität"
     assert gesehen[0]["layout"] == "overview"
+
+
+@pytest.mark.asyncio
+async def test_tafel_faellt_auf_den_grundthema_zurueck(tmp_path, monkeypatch) -> None:
+    """Ein zu enger Modellbegriff darf die Tafel nicht leer lassen."""
+
+    class Werkzeuge:
+        enabled = True
+
+        async def direkt_ausfuehren(self, name, arguments, *, actor):  # noqa: ANN001
+            assert name == "bild_suchen"
+            begriff = str(arguments.get("begriff", ""))
+            if begriff == "Mittelalter Periodisierung der Geschichte":
+                return SimpleNamespace(
+                    result=SimpleNamespace(
+                        ok=True,
+                        context={
+                            "bilder": [
+                                {
+                                    "pfad": str(tmp_path / "kita.jpg"),
+                                    "titel": "Kita Sonnenschein beim Sommerfest",
+                                }
+                            ]
+                        },
+                    )
+                )
+            if begriff == "Mittelalter":
+                return SimpleNamespace(
+                    result=SimpleNamespace(
+                        ok=True,
+                        context={
+                            "bilder": [
+                                {
+                                    "pfad": str(tmp_path / "frumuenster.jpg"),
+                                    "titel": "Fraumünster Mittelalter",
+                                    "nachweis": "Fraumünster, Wikimedia Commons",
+                                }
+                            ]
+                        },
+                    )
+                )
+            return SimpleNamespace(result=SimpleNamespace(ok=False, error="keine Treffer"))
+
+    browser = {}
+    monkeypatch.setattr(
+        "backend.knowledge.themenbrowser.zeigen",
+        lambda *argumente, **kwargs: browser.update(kwargs),
+    )
+
+    bus = EventBus()
+    gesehen = []
+    bus.subscribe("lecture.visual.changed", lambda event: gesehen.append(event.payload))
+
+    orchestrator = Orchestrator.__new__(Orchestrator)
+    orchestrator._tool_engine = Werkzeuge()
+    orchestrator._event_bus = bus
+    orchestrator._vorlesungsbild_cache = {}
+    orchestrator._vorlesungsbild_generation = 1
+    orchestrator._config = {"studium.tafelplan": True}
+    plan = SimpleNamespace(
+        titel="Mittelalter",
+        darstellung="overview",
+        karten=[{"titel": "Epochen", "text": "Von der Romanzeit zur Neuzeit."}],
+        bildbegriff="Mittelalter Periodisierung der Geschichte",
+    )
+
+    async def planen(abschnitt, auftrag):
+        return plan
+
+    orchestrator._tafel_planen = planen
+
+    await orchestrator._vorlesungsbild_aktualisieren(
+        "Mittelalter Periodisierung der Geschichte. "
+        "Die Rolle der Kirche im Mittelalter.",
+        "Thema: Mittelalter",
+        1,
+    )
+
+    assert len(gesehen) == 1
+    assert gesehen[0]["path"] == str(tmp_path / "frumuenster.jpg")
+    assert browser.get("suchbegriff") == "Mittelalter"
 
 
 @pytest.mark.asyncio
@@ -292,6 +374,7 @@ async def test_verspaeteter_abschnitt_ueberschreibt_neues_bild_nicht(tmp_path) -
     orchestrator._event_bus = bus
     orchestrator._vorlesungsbild_cache = {}
     orchestrator._vorlesungsbild_generation = 2
+    orchestrator._config = {"studium.tafelplan": False}
 
     await orchestrator._vorlesungsbild_aktualisieren(
         "Das Römische Reich expandierte.", "Thema: Antike", 1
@@ -331,6 +414,7 @@ async def test_unpassendes_foto_wird_durch_lesbare_uebersicht_ersetzt(tmp_path) 
     orchestrator._event_bus = bus
     orchestrator._vorlesungsbild_cache = {}
     orchestrator._vorlesungsbild_generation = 1
+    orchestrator._config = {"studium.tafelplan": False}
 
     await orchestrator._vorlesungsbild_aktualisieren(
         "Homo sapiens breitete sich von Afrika in weitere Weltregionen aus.",

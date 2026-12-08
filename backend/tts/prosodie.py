@@ -418,11 +418,6 @@ def regie_fuer(segment: Segment) -> str:
     return " ".join(teile)
 
 
-def _kurz(text: str, woerter: int = 6) -> str:
-    teile = entfernen(text).split()
-    return " ".join(teile[:woerter]) + (" …" if len(teile) > woerter else "")
-
-
 def regie_fuer_satz(segmente: Sequence[Segment]) -> str:
     """Die ganze Gestaltung eines Satzes als EINE Regieanweisung.
 
@@ -431,38 +426,39 @@ def regie_fuer_satz(segmente: Sequence[Segment]) -> str:
     Satzmelodie neu an - das klang gestueckelt statt menschlich. Stattdessen
     bekommt die Stimme den ganzen Satz und dazu, wo sie langsamer wird,
     was sie betont und wo sie Luft holt.
+
+    20.11.2026: Die Anweisung nennt Satzteile in Anfuehrungszeichen
+    («...»). gpt-4o-mini-tts las sie am Satzanfang teilweise MIT VOR und
+    sprach zusaetzliche, zitierte Stellen. Deshalb hier ohne jede
+    Anfuehrungszeichen: nur konkrete, kurze Regiehinweise. Die Stimme
+    bekommt den Satz selbst als Eingabetext, nicht als Anweisung.
     """
 
-    # 20.11.2026: LEER. Die Regie nannte Satzteile in Anfuehrungszeichen
-    # («...» mit Nachdruck; vor «...» Luft holen). gpt-4o-mini-tts las diese
-    # Anweisung am Satzanfang teilweise MIT VOR - Marc hoerte "komische Saetze,
-    # die keinen Sinn machen". Der Satz wird weiterhin am Stueck gesprochen
-    # (nicht geschnitten), aber ohne eingebettete, zitierte Anweisungstexte.
-    # Die Gefuehlslage und der Grundstil steuern die Stimme weiterhin.
-    return ""
     hinweise: list[str] = []
+    sprechbare = [index for index, segment in enumerate(segmente) if not segment.ist_pause]
     for index, segment in enumerate(segmente):
         if segment.ist_pause:
-            folgend = next((s for s in segmente[index + 1:] if not s.ist_pause), None)
-            if folgend is None:
-                continue
-            anfang = _kurz(folgend.text, 3)
-            if segment.pause <= 0.3:
-                hinweise.append(f"vor «{anfang}» kurz und leise Luft holen")
-            else:
-                hinweise.append(f"vor «{anfang}» eine spuerbare Pause von etwa {segment.pause:.1f} Sekunden")
+            if segment.pause >= 0.3:
+                hinweise.append(
+                    f"Nach der ersten Haelfte eine Pause von {segment.pause:.1f} Sekunden"
+                )
             continue
         if segment.langsam:
-            hinweise.append(f"«{_kurz(segment.text)}» langsamer und mit Gewicht")
+            if index == sprechbare[0]:
+                hinweise.append("Beginnen Sie ruhiger und langsamer")
+            elif index == sprechbare[-1]:
+                hinweise.append("Beenden Sie ruhiger und langsamer")
+            else:
+                hinweise.append("Im laufenden Teil ruhiger und langsamer sprechen")
         if segment.betont:
-            hinweise.append(f"«{_kurz(segment.text)}» mit Nachdruck")
-        for wort in segment.hervorheben[:3]:
-            hinweise.append(f"«{wort}» betonen")
+            hinweise.append("Den inhaltlichen Schwerpunkt deutlich hervorheben")
     if not hinweise:
         return ""
     return (
-        "Gestaltung dieses Satzes: " + "; ".join(hinweise[:5]) + ". "
-        "Den Satz trotzdem in einem Bogen sprechen - die Stellen nicht absetzen oder vorlesen."
+        "Gestaltung dieses Satzes: "
+        + "; ".join(hinweise[:5])
+        + ". Sprich den Satz in einem Bogen, ohne die Stellen abzusetzen "
+        "oder die Anweisungen vorzulesen."
     )
 
 

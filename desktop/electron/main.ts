@@ -37,7 +37,6 @@ import { DesktopManager } from "./desktop_manager";
 import { FlipperCenter, readFlipperStatus } from "./flipper_center";
 import {
   LectureVisualWindow,
-  type LectureVisualBounds,
   type LectureVisualPayload,
 } from "./lecture_visual";
 import { MonitorManager } from "./monitor_manager";
@@ -72,9 +71,7 @@ let orbWindow: BrowserWindow | null = null;
 /** Fenstermasse vor dem grossen Chat - null, solange der Chat klein ist. */
 let chatRestoreBounds: Electron.Rectangle | null = null;
 let tray: Tray | null = null;
-const lectureVisual = new LectureVisualWindow((visible, bounds) => {
-  setLectureVisualMode(visible, bounds);
-});
+const lectureVisual = new LectureVisualWindow();
 
 /** Der Python-Kern, den dieser Prozess startet und überwacht. */
 let backend: BackendProcess | null = null;
@@ -620,48 +617,6 @@ function moveOrbTo(window: BrowserWindow, targetX: number, targetY: number): voi
 }
 
 /**
- * Reserviert links unten neben der Lehrtafel einen festen Platz fuer den Orb.
- *
- * Das Orb-Fenster ist groesser als die sichtbare Kugel und transparent. Fuer
- * die Kollisionsrechnung ist daher allein der sichtbare Radius entscheidend.
- * Die Smart-Desktop-Automatik bleibt ausgesetzt, solange die Tafel offen ist;
- * sonst koennte die naechste Mausbewegung die Anordnung sofort aufheben.
- */
-function setLectureVisualMode(
-  visible: boolean,
-  bounds?: LectureVisualBounds,
-): void {
-  desktopManager?.setSuspended("lecture-visual", visible);
-  if (!visible || bounds === undefined || orbWindow === null || orbWindow.isDestroyed()) {
-    return;
-  }
-  // Solange der Chat den ganzen Bildschirm fuellt, bleibt das Fenster stehen.
-  if (chatRestoreBounds !== null) return;
-
-  const display = screen.getDisplayMatching(bounds);
-  const [width, height] = orbWindow.getSize();
-  const orbRadius = (Math.min(width, height) / 2) * readConfig("orb.scale", 0.5);
-  const workArea = display.workArea;
-  const gap = 6;
-
-  // Rechts liegt die Tafel. Der Orb sitzt mit seiner sichtbaren Aussenkante
-  // links davon und mit seiner Unterkante knapp ueber dem Bildschirmrand.
-  // Falls ein kleiner Monitor weniger Raum bietet, halten die Grenzen ihn
-  // trotzdem vollstaendig im sichtbaren Arbeitsbereich.
-  const targetX = Math.max(
-    workArea.x + orbRadius,
-    Math.min(bounds.x - orbRadius - gap, workArea.x + workArea.width - orbRadius),
-  );
-  const targetY = Math.max(
-    workArea.y + orbRadius,
-    workArea.y + workArea.height - orbRadius - 8,
-  );
-
-  moveOrbTo(orbWindow, targetX, targetY);
-  orbWindow.showInactive();
-}
-
-/**
  * Setzt das Fenster so um, dass der Orb wieder in seiner Mitte sitzt.
  *
  * Wird nach dem Ziehen aufgerufen, damit dem Orb anschließend in alle
@@ -784,7 +739,7 @@ function registerIpcHandlers(): void {
   });
 
   ipcMain.on("lecture-visual:show", (_event, payload: LectureVisualPayload) => {
-    void lectureVisual.show(payload, orbWindow);
+    void lectureVisual.show(payload);
   });
 
   ipcMain.handle("backend:url", () => {

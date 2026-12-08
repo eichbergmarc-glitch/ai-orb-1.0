@@ -393,6 +393,30 @@ def bildsuchbegriffe(abschnitt: str, auftrag: str = "") -> list[str]:
     return eindeutig[:3]
 
 
+def tafel_bildbegriffe(abschnitt: str, auftrag: str = "", bildbegriff: str = "") -> list[str]:
+    """Bildbegriffe fuer die Tafel in der Reihenfolge, in der gesucht wird.
+
+    Das Modell plant oft einen sehr speziellen, oft aber auch zu engen
+    Begriff. Ein einzelner Treffer darf die Tafel nicht leer lassen: Der
+    Grundthema kommt als breitere, aber sichere Alternative hinzu, danach
+    die Wortregeln. Dabei bleibt der Modellbegriff vorn, solange er vielleicht
+    genau das Richtige zeigt.
+    """
+
+    begriffe: list[str] = []
+
+    def _add(beitrag: object) -> None:
+        text = " ".join(str(beitrag or "").split())
+        if text and text.casefold() not in {b.casefold() for b in begriffe}:
+            begriffe.append(text)
+
+    _add(bildbegriff)
+    _add(vorlesungsthema(auftrag))
+    for begriff in bildsuchbegriffe(abschnitt, auftrag):
+        _add(begriff)
+    return begriffe[:10]
+
+
 def bild_passt(begriff: str, eintrag: dict[str, object]) -> bool:
     """Prueft, ob Titel/Nachweis den Suchbegriff tatsaechlich widerspiegeln.
 

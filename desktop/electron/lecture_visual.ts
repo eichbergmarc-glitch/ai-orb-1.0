@@ -1,7 +1,8 @@
-/** Ein beständig aktualisiertes Bildfenster für laufende Vorlesungen. */
+/** Die Lehrtafel einer laufenden Vorlesung als Browseransicht. */
 
-import { BrowserWindow, screen } from "electron";
+import { shell } from "electron";
 import * as fs from "fs";
+import * as http from "http";
 import * as path from "path";
 
 export interface LectureVisualPayload {
@@ -15,13 +16,6 @@ export interface LectureVisualPayload {
   generation?: number;
 }
 
-export interface LectureVisualBounds {
-  x: number;
-  y: number;
-  width: number;
-  height: number;
-}
-
 const MAX_IMAGE_BYTES = 16 * 1024 * 1024;
 const MIME: Record<string, string> = {
   ".jpg": "image/jpeg",
@@ -33,19 +27,14 @@ const MIME: Record<string, string> = {
 };
 
 export class LectureVisualWindow {
-  private window: BrowserWindow | null = null;
   private latestGeneration = 0;
-  private renderSerial = 0;
+  private server: http.Server | null = null;
+  private aktuelle_seite = "";
+  private version = 0;
+  private starting = false;
 
-  public constructor(
-    private readonly onVisibilityChanged?: (
-      visible: boolean,
-      bounds?: LectureVisualBounds,
-    ) => void,
-  ) {}
-
-  /** Zeigt ein Bild oder ersetzt das vorige im bereits offenen Fenster. */
-  public async show(payload: LectureVisualPayload, parent?: BrowserWindow | null): Promise<void> {
+  /** Startet einen lokalen Browser-Endpunkt und öffnet die Tafel einmalig. */
+  public async show(payload: LectureVisualPayload): Promise<void> {
     const generation = Number(payload.generation ?? 0);
     if (generation > 0 && generation < this.latestGeneration) return;
 
@@ -85,8 +74,6 @@ export class LectureVisualWindow {
     if (!image && summary.length === 0) return;
 
     if (generation > 0) this.latestGeneration = generation;
-    const serial = ++this.renderSerial;
-    const target = this.ensureWindow(parent);
     const title = trimText(payload.title || payload.topic || "Bild zur Vorlesung", 140);
     const topic = trimText(payload.topic || "Laufende Vorlesung", 180);
     const caption = trimText(payload.caption || "", 800);
@@ -99,85 +86,68 @@ export class LectureVisualWindow {
       : "overview";
     const html = buildPage({ title, topic, caption, image, summary, layout });
 
+    this.aktuelle_seite = html;
+    this.version += 1;
+    if (this.server !== null) return;
+    if (this.starting) return;
+    this.starting = true;
+
     try {
-      await target.loadURL(`data:text/html;base64,${Buffer.from(html, "utf8").toString("base64")}`);
-      if (serial !== this.renderSerial || target.isDestroyed()) return;
-      // Die Lehrtafel darf die Tastatureingabe und den Redefluss nicht an sich ziehen.
-      target.showInactive();
-      this.notifyVisibility(true, target.getBounds());
+      await new Promise<void>((resolve, reject) => {
+        const server = http.createServer((request, response) => {
+          const pfad = (request.url ?? "/").split("?")[0];
+          if (pfad === "/state") {
+            response.writeHead(200, {
+              "Content-Type": "application/json; charset=utf-8",
+              "Cache-Control": "no-store",
+            });
+            response.end(JSON.stringify({ version: this.version }));
+            return;
+          }
+          if (pfad === "/" || pfad === "/tafel") {
+            response.writeHead(200, {
+              "Content-Type": "text/html; charset=utf-8",
+              "Cache-Control": "no-store",
+            });
+            response.end(this.aktuelle_seite);
+            return;
+          }
+          response.writeHead(404);
+          response.end();
+        });
+        server.once("error", (fehler) => {
+          this.server = null;
+          reject(fehler);
+        });
+        server.listen(0, "127.0.0.1", () => {
+          this.server = server;
+          const adresse = server.address();
+          if (adresse === null || typeof adresse === "string") {
+            server.close();
+            this.server = null;
+            reject(new Error("Der Browser-Port für die Lehrtafel war nicht verfügbar."));
+            return;
+          }
+          void shell.openExternal(`http://127.0.0.1:${adresse.port}/`).catch((fehler) => {
+            console.warn("[AI-Orb] Browser für die Lehrtafel konnte nicht geöffnet werden.", fehler);
+          });
+          resolve();
+        });
+      });
     } catch (error) {
-      console.warn("[AI-Orb] Lehrtafel konnte nicht aktualisiert werden.", error);
+      this.server = null;
+      console.warn("[AI-Orb] Lehrtafel liess sich im Browser nicht öffnen.", error);
+    } finally {
+      this.starting = false;
     }
   }
 
   public close(): void {
-    this.renderSerial += 1;
-    if (this.window !== null && !this.window.isDestroyed()) this.window.close();
-    this.window = null;
-  }
-
-  private ensureWindow(parent?: BrowserWindow | null): BrowserWindow {
-    if (this.window !== null && !this.window.isDestroyed()) return this.window;
-
-    const display = screen.getDisplayNearestPoint(screen.getCursorScreenPoint());
-    // Die Lehrtafel ist ein zentrales Element der Vorlesung, keine kleine
-    // Bildvorschau. Auf dem typischen 1280x800-Arbeitsbereich belegt sie nun
-    // rund 72 Prozent der Breite und 78 Prozent der Hoehe. Links bleibt ein
-    // Streifen fuer den Orb; auf grossen Monitoren verhindert die Obergrenze,
-    // dass die Darstellung unnoetig auseinandergezogen wird.
-    const margin = Math.max(12, Math.round(display.workArea.width * 0.015));
-    const width = Math.min(
-      1060,
-      Math.max(680, Math.round(display.workArea.width * 0.72)),
-      display.workArea.width - margin * 2,
-    );
-    const height = Math.min(
-      740,
-      Math.max(500, Math.round(display.workArea.height * 0.78)),
-      display.workArea.height - 24,
-    );
-    const x = display.workArea.x + display.workArea.width - width - margin;
-    const y = display.workArea.y + Math.max(12, Math.round((display.workArea.height - height) / 2));
-
-    this.window = new BrowserWindow({
-      width,
-      height,
-      x,
-      y,
-      minWidth: 640,
-      minHeight: 480,
-      title: "AI-Orb – Lehrtafel",
-      parent: parent && !parent.isDestroyed() ? parent : undefined,
-      modal: false,
-      show: false,
-      resizable: true,
-      maximizable: true,
-      minimizable: true,
-      alwaysOnTop: true,
-      autoHideMenuBar: true,
-      backgroundColor: "#06142a",
-      webPreferences: {
-        contextIsolation: true,
-        nodeIntegration: false,
-        sandbox: true,
-      },
-    });
-    this.window.setMenu(null);
-    this.window.on("closed", () => {
-      this.window = null;
-      this.notifyVisibility(false);
-    });
-    return this.window;
-  }
-
-  private notifyVisibility(visible: boolean, bounds?: LectureVisualBounds): void {
-    try {
-      this.onVisibilityChanged?.(visible, bounds);
-    } catch (error) {
-      // Fensterkoordination ist Komfortfunktion; ein Fehler darf weder die
-      // Lehrtafel noch die laufende Vorlesung beenden.
-      console.warn("[AI-Orb] Orb und Lehrtafel konnten nicht koordiniert werden.", error);
+    if (this.server !== null) {
+      this.server.close();
+      this.server = null;
     }
+    this.aktuelle_seite = "";
   }
 }
 
@@ -306,11 +276,12 @@ export function buildPage(data: {
   article h2 { margin: 0 0 3px; font-size: clamp(14px, 1.45vw, 18px); color: #fff; }
   article p { margin: 0; font-size: clamp(12px, 1.18vw, 15px); line-height: 1.25;
     color: #d6e7f5; }
-  .overview-only aside { grid-template-columns: repeat(2, minmax(0, 1fr)); align-content: center;
+  .overview-only aside { grid-template-columns: repeat(2, minmax(0, 1fr));
+    grid-template-rows: auto repeat(3, minmax(0, 1fr)); align-content: stretch;
     padding: 14px; }
   .overview-only aside > h2 { grid-column: 1 / -1; font-size: 17px; }
   .structured aside { grid-template-columns: repeat(2, minmax(0, 1fr));
-    grid-template-rows: auto repeat(2, minmax(0, 1fr)); align-content: stretch;
+    grid-template-rows: auto repeat(3, minmax(0, 1fr)); align-content: stretch;
     padding: 12px; gap: 9px; }
   .structured aside > h2 { grid-column: 1 / -1; font-size: 16px; }
   .structured article { align-content: start; padding: 11px; }
@@ -366,5 +337,20 @@ export function buildPage(data: {
   <header><div class="eyebrow">${escapeHtml(data.topic)}</div><h1>${escapeHtml(data.title)}</h1></header>
   <section class="${visualClass}">${photo}<aside><h2>${overviewTitle}</h2>${cards}</aside></section>
   <footer>${escapeHtml(data.caption)}</footer>
-</main></body></html>`;
+</main><script>
+  let letzteVersion = null;
+  async function pruefeTafel() {
+    try {
+      const antwort = await fetch("/state", { cache: "no-store" });
+      const daten = await antwort.json();
+      if (letzteVersion === null) letzteVersion = daten.version;
+      else if (daten.version !== letzteVersion) location.reload();
+    } catch (fehler) {
+      // Der lokale Server ist kurz nicht erreichbar; der nächste Versuch
+      // kommt in zwei Sekunden und laesst die aktuelle Tafel stehen.
+    }
+    setTimeout(pruefeTafel, 2000);
+  }
+  pruefeTafel();
+</script></body></html>`;
 }

@@ -15,6 +15,7 @@ import json
 import os
 import re
 import zipfile
+import zlib
 from pathlib import Path
 from typing import Any
 
@@ -74,6 +75,14 @@ def finden(angabe: str = "") -> Path:
     if passend:
         return passend[0]
     raise AnhangFehler(f"Keine angehaengte Datei '{a}'. Vorhanden: " + ", ".join(p.name for p in dateien[:8]))
+
+
+def neueste(maximum: int = 10) -> list[Path]:
+    """Die zuletzt geaenderten angehaengten Dateien (fuer Folgeanfragen)."""
+
+    o = ordner()
+    dateien = [p for p in o.iterdir() if p.is_file() and not p.name.startswith(".~lock")]
+    return sorted(dateien, key=lambda p: p.stat().st_mtime, reverse=True)[:max(1, int(maximum))]
 
 
 # --- Lesen -------------------------------------------------------------------
@@ -137,6 +146,83 @@ def _bild(pfad: Path, frage: str) -> str:
                     {"type": "image_url", "image_url": {"url": f"data:image/{art};base64,{b64}"}}])
 
 
+def _pdf_text_fallback(pfad: Path, hoechstens: int) -> str:
+    """Liest einfache PDFs (ReportLab/Word-Export) ohne pypdf und ohne OpenAI.
+
+    Ein vollstaendiger PDF-Parser waere zu viel; genug ist ein Textpuffer aus
+    den Content-Stream-Strings, die /ASCII85Decode + /FlateDecode nutzen. Das
+    deckt die ueblichen beruflichen Exporte ab, die mit Text-Ebene statt
+    Scan vorliegen. Bei Skana/CJK-Rendern liefert der Aufruf nichts, und der
+    Aufrufer faengt dann noch mit dem OpenAI-Bild-Read-Wiederholversuch an.
+    """
+    try:
+        roh = pfad.read_bytes()
+    except OSError:
+        return ""
+
+    def unescape(text: bytes) -> bytes:
+        out = bytearray()
+        i = 0
+        while i < len(text):
+            b = text[i]
+            if b == 0x5C and i + 1 < len(text):  # Backslash
+                n = text[i + 1]
+                ersetzt = {0x6E: 10, 0x72: 13, 0x74: 9, 0x28: 0x28, 0x29: 0x29, 0x5C: 0x5C}
+                if n in ersetzt:
+                    out.append(ersetzt[n])
+                    i += 2
+                    continue
+                if 0x30 <= n <= 0x37:  # Oktal
+                    j = i + 1
+                    ziffern = []
+                    while j < len(text) and len(ziffern) < 3 and 0x30 <= text[j] <= 0x37:
+                        ziffern.append(text[j])
+                        j += 1
+                    out.append(int("".join(chr(z) for z in ziffern), 8) & 0xFF)
+                    i = j
+                    continue
+                out.append(n)
+                i += 2
+                continue
+            out.append(b)
+            i += 1
+        return bytes(out)
+
+    def dekodiere(daten: bytes, filterliste: list[str]) -> bytes:
+        if "ascii85decode" in filterliste:
+            daten = base64.a85decode(daten, adobe=True)
+        if "flatedecode" in filterliste:
+            daten = zlib.decompress(daten)
+        return daten
+
+    teile: list[str] = []
+    for objekt in re.finditer(rb"(\d+)\s+0\s+obj(.*?)endobj", roh, re.S):
+        körper = objekt.group(2)
+        stream = re.search(rb"stream\r?\n", körper)
+        if not stream:
+            continue
+        start = stream.end()
+        ende = körper.find(b"endstream", start)
+        if ende < 0:
+            continue
+        rohstream = körper[start:ende].rstrip(b"\r\n")
+        filterliste = [x.decode().lower() for x in
+                       re.findall(rb"/(ASCII85Decode|FlateDecode)", körper[:stream.start()], re.I)]
+        try:
+            inhalt = dekodiere(rohstream, filterliste)
+        except Exception:  # noqa: BLE001 - nicht dekodierbarer Stream ueberspringen
+            continue
+        if b"BT" not in inhalt or not (b"Tj" in inhalt or b"TJ" in inhalt):
+            continue
+        strings = []
+        for fund in re.finditer(rb"\((?:\\.|[^\\()])*\)", inhalt, re.S):
+            strings.append(unescape(fund.group(0)[1:-1]).decode("cp1252", "replace"))
+        if strings:
+            teile.append(" ".join(strings))
+    text = "\n".join(teile)
+    return text[:hoechstens]
+
+
 def _pdf(pfad: Path, hoechstens: int) -> str:
     try:   # zuerst lokal, falls pypdf vorhanden ist
         from pypdf import PdfReader  # type: ignore[import-not-found]
@@ -146,6 +232,12 @@ def _pdf(pfad: Path, hoechstens: int) -> str:
             return text[:hoechstens]
     except Exception:  # noqa: BLE001
         pass
+    # 27.11.2026: Ohne pypdf lief bisher nur der OpenAI-Read-Weg. Damit auch
+    # ohne API-Schluessel ein Text-PDF (wie das Buchanfang-Addendum) lesbar
+    # bleibt, zuerst der lokale Stream-Puffer.
+    text = _pdf_text_fallback(pfad, hoechstens)
+    if len(text.strip()) > 200:
+        return text[:hoechstens]
     b64 = base64.b64encode(pfad.read_bytes()).decode("ascii")
     return _openai([
         {"type": "text", "text": "Gib den vollstaendigen Text dieses PDF woertlich wieder (Absaetze beibehalten, "

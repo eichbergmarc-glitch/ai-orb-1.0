@@ -4,6 +4,9 @@ from __future__ import annotations
 
 import json
 import asyncio
+import uuid
+
+import yaml
 
 from backend.studium.vorlesungs_session import (
     VORLESUNGS_MARKER,
@@ -11,6 +14,8 @@ from backend.studium.vorlesungs_session import (
     ist_vorlesungssegment,
     lehrstoff_vervollstaendigen,
 )
+from backend.studium.lernstand import Lernstand
+from backend.utils.paths import get_data_dir, get_project_root
 from backend.cognitive.orchestrator import CognitiveOrchestrator
 from backend.cognitive.cognitive_core import kognitiver_prueftext
 from backend.orchestrator.intent_classifier import IntentClassifier, IntentResult, QUESTION
@@ -68,6 +73,21 @@ def test_whisper_varianten_starten_die_vorlesung(tmp_path):
     ) == "start"
 
 
+def test_thema_aus_bei_verbtreu_zaehlung(tmp_path):
+    """Das Verb zwischen Lehrwort und Thema darf nicht das ganze Thema kosten."""
+
+    session = VorlesungsSession(tmp_path / "vorlesung.json")
+    faelle = {
+        "kannst du mir eine vorlesung halten über geschichtswissenschaft":
+            "Geschichtswissenschaft",
+        "kannst du mir einen vortrag über kant geben": "Kant",
+        "halte mir eine Vorlesung über Geschichte der Philosophie":
+            "Geschichte der Philosophie",
+    }
+    for text, erwartet in faelle.items():
+        assert session._thema_aus(text) == erwartet, text
+
+
 def test_erwaehnte_faehigkeit_startet_keine_vorlesung(tmp_path):
     session = VorlesungsSession(tmp_path / "vorlesung.json", max_abschnitte=5)
 
@@ -99,6 +119,34 @@ def test_erfolgreicher_abschnitt_plant_den_naechsten(tmp_path):
     assert session.aktiv
     assert "Abschnitt 2 von hoechstens 5" in folge
     assert "ersten Siedlungen" in folge
+
+
+def test_abschnitt_ist_eine_detailvorlesung_und_kein_satz(tmp_path):
+    """Jeder Abschnitt ist ein kleiner Vortrag, keine bloße Zusammenfassung."""
+
+    session = VorlesungsSession(tmp_path / "vorlesung.json", max_abschnitte=36)
+    session.starten("Halte eine Vorlesung über das Mittelalter")
+
+    auftrag = session.naechster_auftrag()
+
+    assert "Abschnitt 1 von 36" in auftrag
+    assert "600 bis 900 Wörter" in auftrag
+    assert "4 bis 6 Minuten" in auftrag
+    assert "Definition" in auftrag
+    assert "Beispiel" in auftrag
+    assert "keine reine Zusammenfassung" in auftrag
+    assert "noch lange nicht vorbei" in auftrag
+    assert "gehoert nur in den letzten" in auftrag
+    assert "beende sie mit dem exakten Satz" not in auftrag
+
+
+def test_abschnitts_sprachgrenze_reicht_fuer_die_detailvorlesung():
+    """Die technische Obergrenze muss zur Wortzahl im Prompt passen."""
+
+    daten = yaml.safe_load(
+        (get_project_root() / "config.yaml").read_text(encoding="utf-8")
+    )
+    assert daten["voice"]["vorlesung"]["abschnitt_max_tokens"] >= 1200
 
 
 def test_interner_abschnitt_wird_nicht_in_desktop_teilaufgaben_zerlegt(tmp_path):
@@ -475,3 +523,169 @@ def test_ein_titel_muss_nicht_wortgleich_wiederholt_werden(tmp_path):
     session.fortsetzen()
     assert "geschichte" in session.stand.thema.lower()
     assert session.stand.naechster_abschnitt == 2
+
+
+def test_vorlesung_startet_im_wissensmodell(tmp_path):
+    """Ein Vorlesungsauftrag liefert den Fachstand, nicht nur eine Themenzeile."""
+    name = f"studium/test-vorlesung-{uuid.uuid4().hex}.json"
+    try:
+        lernstand = Lernstand(dateiname=name)
+        session = VorlesungsSession(
+            tmp_path / "vorlesung.json",
+            max_abschnitte=5,
+            lernstand=lernstand,
+        )
+        session.starten("Halte mir eine Vorlesung über Morpheme")
+
+        assert session.stand.feld == "sprachwissenschaft"
+        assert session.stand.thema_kennung == "swi-morphem"
+        assert session.stand.tiefe == "kennen"
+
+        auftrag = session.naechster_auftrag()
+        assert "WISSENSMODELL" in auftrag
+        assert "Das Morphem und die Zerlegung des Wortes" in auftrag
+        assert "TIEFE: kennen" in auftrag
+        assert "Noch nichts zu diesem Thema gesagt" in auftrag
+    finally:
+        (get_data_dir() / name).unlink(missing_ok=True)
+
+
+def test_mittelalter_vorlesung_im_wissensmodell(tmp_path):
+    """Das Mittelalter zeigt das spezifische Thema, nicht die Epochendeutung."""
+    name = f"studium/test-vorlesung-{uuid.uuid4().hex}.json"
+    try:
+        lernstand = Lernstand(dateiname=name)
+        session = VorlesungsSession(
+            tmp_path / "vorlesung.json",
+            max_abschnitte=5,
+            lernstand=lernstand,
+        )
+        session.starten("Halte mir eine Vorlesung über das Mittelalter")
+
+        assert session.stand.feld == "geschichte"
+        assert session.stand.thema_kennung == "ges-mittelalter"
+        assert session.stand.tiefe == "kennen"
+
+        auftrag = session.naechster_auftrag()
+        assert "WISSENSMODELL" in auftrag
+        assert "Herrschaft im Mittelalter" in auftrag
+        assert "TIEFE: kennen" in auftrag
+    finally:
+        (get_data_dir() / name).unlink(missing_ok=True)
+
+
+def test_startform_aus_dem_protokoll(tmp_path):
+    """Der Satz aus dem Log beginnt jetzt wirklich eine Vorlesung."""
+    name = f"studium/test-vorlesung-{uuid.uuid4().hex}.json"
+    try:
+        lernstand = Lernstand(dateiname=name)
+        session = VorlesungsSession(
+            tmp_path / "vorlesung.json",
+            max_abschnitte=5,
+            lernstand=lernstand,
+        )
+        text = (
+            "Starte eine Vorlesung Geschichtswissenschaft über das Mittelalter."
+        )
+
+        assert session.befehl(text) == "start"
+        assert session._thema_aus(text) == "Geschichtswissenschaft: Mittelalter"
+        session.starten(text)
+
+        assert session.stand.feld == "geschichte"
+        assert session.stand.thema_kennung == "ges-mittelalter"
+        assert "WISSENSMODELL" in session.naechster_auftrag()
+    finally:
+        (get_data_dir() / name).unlink(missing_ok=True)
+
+
+def test_korrektur_nicht_philosophie_sondern_geschichtswissenschaft(tmp_path):
+    """Die Korrektur nimmt das Ende, nicht den vorherigen Fehler."""
+    session = VorlesungsSession(tmp_path / "vorlesung.json")
+    text = (
+        "Ich will nicht eine Vorlesung über Philosophie, "
+        "sondern über Geschichtswissenschaft."
+    )
+
+    assert session.befehl(text) == "start"
+    assert session._thema_aus(text) == "Geschichtswissenschaft"
+
+
+def test_gabriel_frage_wechselt_das_vorlesungsthema_nicht(tmp_path):
+    """Eine Frage nach Gabriel beantwortet sich, aber sie macht die Vorlesung nicht um."""
+    name = f"studium/test-vorlesung-{uuid.uuid4().hex}.json"
+    try:
+        lernstand = Lernstand(dateiname=name)
+        session = VorlesungsSession(
+            tmp_path / "vorlesung.json",
+            max_abschnitte=5,
+            lernstand=lernstand,
+        )
+        session.starten("Halte mir eine Vorlesung über das Mittelalter")
+        session.benutzer_unterbricht("erzähl etwas von Markus Gabriel")
+
+        assert session.stand.thema_kennung == "ges-mittelalter"
+    finally:
+        (get_data_dir() / name).unlink(missing_ok=True)
+
+
+def test_wortmeldung_aktualisiert_den_stand(tmp_path):
+    """Eine Wortmeldung der Vorlesung loescht nichts und macht tiefer."""
+    name = f"studium/test-vorlesung-{uuid.uuid4().hex}.json"
+    try:
+        lernstand = Lernstand(dateiname=name)
+        session = VorlesungsSession(
+            tmp_path / "vorlesung.json",
+            max_abschnitte=5,
+            lernstand=lernstand,
+        )
+        session.starten("Halte mir eine Vorlesung über Morpheme")
+
+        session.benutzer_unterbricht("Was ist ein Morphem?")
+        stand = lernstand.stand("sprachwissenschaft", "swi-morphem")
+        assert stand is not None
+        assert stand.beruehrungen == 1
+        assert session.stand.tiefe == "kennen"
+
+        session.benutzer_unterbricht(
+            "Warum scheitert der Morphembegriff beim Ablaut?"
+        )
+        stand = lernstand.stand("sprachwissenschaft", "swi-morphem")
+        assert stand.beruehrungen == 2
+        assert stand.schwerpunkt() == "beurteilen"
+        assert session.stand.tiefe == "beurteilen"
+        assert "TIEFE: beurteilen" in session.naechster_auftrag()
+    finally:
+        (get_data_dir() / name).unlink(missing_ok=True)
+
+
+def test_ohne_wissensmodell_kein_block(tmp_path):
+    """Ohne Lernstand bleibt der alte, schlanke Auftrag erhalten."""
+    session = VorlesungsSession(tmp_path / "vorlesung.json", max_abschnitte=5)
+    session.starten("Halte mir eine Vorlesung über Morpheme")
+
+    assert "WISSENSMODELL" not in session.naechster_auftrag()
+
+
+def test_alte_datei_mit_neuem_stand_laeuft_noch_kein_fehler(tmp_path):
+    pfad = tmp_path / "vorlesung.json"
+    pfad.write_text(
+        json.dumps(
+            {
+                "auftrag": "Halte eine Einführungsvorlesung in Philosophie",
+                "thema": "Philosophie",
+                "naechster_abschnitt": 18,
+                "aktiv": True,
+                "pausiert": False,
+                "abgeschlossen": False,
+                "letzter_auszug": "Aristoteles bricht mit Platon.",
+            },
+            ensure_ascii=False,
+        ),
+        encoding="utf-8",
+    )
+
+    session = VorlesungsSession(pfad, max_abschnitte=40)
+    assert session.stand.tiefe == "kennen"
+    assert session.stand.thema_kennung == ""
+    assert session.stand.naechster_abschnitt == 18

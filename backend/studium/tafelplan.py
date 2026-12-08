@@ -14,7 +14,7 @@ Jetzt liest das Sprachmodell den Abschnitt einmal und plant die Tafel:
 
 * die passende Darstellung (Aufzaehlung, Zeitleiste, Gegenueberstellung,
   Uebersicht) - so, wie der Inhalt gebaut ist;
-* drei bis fuenf Karten mit den Kernaussagen, knapp formuliert;
+* vier Karten mit den Kernaussagen und einer kurzen Erklärung;
 * EINEN genauen Bildbegriff - oder bewusst keinen, wenn kein Bild den
   Inhalt zeigt. Lieber keine Fotografie als eine beliebige.
 
@@ -46,8 +46,8 @@ ANWEISUNG = (
     "(Kartentitel = Jahr oder Epoche); comparison, wenn zwei Positionen, Epochen oder "
     "Begriffe gegeneinander stehen (genau 2 oder 3 Karten); enumeration, wenn er Gruende, "
     "Merkmale oder Schritte aufzaehlt; sonst overview.\n"
-    "- karten: 3 bis 5. Kartentitel hoechstens 4 Woerter; Text ein vollstaendiger, "
-    "verstaendlicher Gedanke in hoechstens 18 Woertern, sachlich korrekt und nur aus dem "
+    "- karten: 4. Kartentitel hoechstens 4 Woerter; Text ein vollstaendiger, "
+    "verstaendlicher Gedanke in 25 bis 35 Woertern, sachlich korrekt und nur aus dem "
     "Abschnitt. Keine Fuellkarten.\n"
     "- bildbegriff: ein konkretes, eindeutig abbildbares Motiv, das genau diesen Inhalt "
     "zeigt (eine Person, ein Bauwerk, ein Objekt, eine historische Karte, ein Gemaelde mit "
@@ -112,7 +112,7 @@ def auswerten(antwort: str) -> Tafelplan | None:
         if not isinstance(karte, dict):
             continue
         ktitel = _kuerzen(karte.get("titel", ""), 6, 40)
-        ktext = _kuerzen(karte.get("text", ""), 26, 170)
+        ktext = _kuerzen(karte.get("text", ""), 45, 240)
         if not ktext or ktext.casefold() in gesehen:
             continue
         gesehen.add(ktext.casefold())

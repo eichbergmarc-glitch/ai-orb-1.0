@@ -43,7 +43,7 @@ window:
 orb:
   # Animation (13.11.2026): atome, nebel, drei_kugeln, synaptix, energie oder klassisch.
   # Wechsel per Sprache: "Hey Synapse, zeig die drei Kugeln" / "... das Gehirn".
-  darstellung: atome
+  darstellung: nebel
   scale: 0.4
   energie: true
   synaptix: true
@@ -201,25 +201,12 @@ ai:
   # gpt-4o-mini) bekommen jede Frage gleichzeitig - wer zuerst antwortet,
   # spricht. Faengt Haenger eines Dienstes ab. 0 = aus.
   wettlauf: 1   # 23.11.2026: Claude zuerst ohne Wettlauf (sonst gewinnt meist OpenAI); vorher 2
+
   primary:
     engine: openai
     preset: openai
-    # Chat-Completions statt Responses: Strom Wort fuer Wort, kein Denkmodell.
     api_style: chat_completions
-    model: gpt-4.1-mini
-    api_key_env: OPENAI_API_KEY
-    timeout: 30
-    first_token_timeout: 6
-    stream: true
-    minimum_predict_tokens: 200
-    temperature: 0.4
-  # Letzte Notloesung, wenn auch LM Studio fehlt.
-  fallback:
-    engine: ollama
-    model: lfm2.5:8b
-    base_url: http://127.0.0.1:11434
-    timeout: 120
-    first_token_timeout: 60
+    model:     gpt-realtime2.1
     # Frist auf das erste Lebenszeichen, wenn das Modell noch nicht im
     # Speicher steht. Ollama schickt vor dem fertig geladenen Modell nicht
     # einmal den HTTP-Kopf; ein kaltes 8B-Modell braucht dafuer laenger als
@@ -389,7 +376,7 @@ ai:
       instance_name: lmstudio
       engine: lmstudio
       preset: lmstudio
-      model: qwen/qwen3.5-9b
+      model: qwen3.5-9b-claude-4.6-opus-reasoning-distilled-v2
       base_url: http://127.0.0.1:1234/v1
       timeout: 120
       # Erstes Wort. Ein kaltes Modell laedt LM Studio erst bei der ersten
@@ -425,7 +412,7 @@ ai:
       engine: lmstudio
       preset: lmstudio
       instance_name: lmstudio_fast
-      model: qwen/qwen3.5-9b
+      model: qwen3.5-9b-claude-4.6-opus-reasoning-distilled-v2
       base_url: http://127.0.0.1:1234/v1
       timeout: 60
       first_token_timeout: 90
@@ -771,9 +758,12 @@ voice:
   # Vortraege. Deshalb zwei Werte statt einem Wert und keinem.
   spoken_max_tokens_mit_werkzeugen: 320
   vorlesung:
-    abschnitt_max_tokens: 420
+    # Ziel: je Abschnitt etwa 600 bis 900 gesprochene Wörter (4 bis 6
+    # Minuten). 36 Abschnitte ergeben je nach Tempo etwa 3 bis 4 Stunden
+    # Gesprächslänge - eine echte Vorlesung statt eines kurzen Vortrags.
+    abschnitt_max_tokens: 1400
     pause_sekunden: 2.5
-    max_abschnitte: 24
+    max_abschnitte: 36
   enabled: true
   autostart: true
   hintergrund_erkennen: true
@@ -812,6 +802,7 @@ voice:
   interrupt_on_speech: true   # 23.11.2026: wieder an - Zwischenrufe und fremde Rede unterbrechen, Echo-Halluzinationen werden ausgefiltert
   interrupt_windows: 2
   interrupt_min_confidence: 0.45
+  interrupt_min_confidence_fast: 0.75
   barge_in_min_aehnlichkeit: 0.82
   acknowledge_wake: true
   acknowledge_text: Ja?
@@ -954,8 +945,8 @@ voice:
     normalize_volume: true
     target_rms: 0.1
     trim_boundary_silence: true
-    leading_silence_ms: 30
-    anlauf_ms: 300   # 12.11.2026: Stille vor der ersten Silbe nach einer Pause - sonst fehlt der Anfang
+    leading_silence_ms: 120
+    anlauf_ms: 500   # 12.11.2026: Stille vor jedem Satz - sonst fehlt der Satzanfang
     trailing_silence_ms: 70
     sentence_pause_ms: 60
     # Sprechtakt (17.11.2026): Pause zwischen Saetzen nach Satzzeichen und
@@ -973,9 +964,9 @@ voice:
     # keine. Wirkt nur mit der OpenAI-Stimme. Klingt etwas aufgesetzt, den
     # einzelnen Schalter auf false stellen; enabled: false schaltet alles ab.
     sprechdynamik:
-      # 17.11.2026 AUS: Marc hoerte danach Klicken und Stoergeraeusche
-      # ("Mach das rueckgaengig"). Zum Wiedereinschalten auf true stellen.
-      enabled: false
+      # 21.12.2026 wieder AN: Der Benutzer meldet, dass keine stoerender
+      # Rueckstoss erfolgt. Die Zutaten bleiben sparsam: hoechstens eine je Satz.
+      enabled: true
       atempausen: true
       raeuspern: true
       lachen: true
@@ -1378,6 +1369,7 @@ themenbrowser:
 forschung:
   enabled: true
   takt_stunden: 24
+  tagesbericht: true
   pro_quelle: 3
   wochenbericht: true
   bericht_wochentag: 6   # 0 = Montag ... 6 = Sonntag

@@ -58,6 +58,7 @@ class AudioPlayer:
         on_level: Callable[[float], None] | None = None,
         on_started: Callable[[Path], None] | None = None,
         on_finished: Callable[[Path, bool], None] | None = None,
+        anlauf_ms: float | None = None,
     ) -> None:
         """
         Args:
@@ -77,9 +78,15 @@ class AudioPlayer:
         try:
             from backend.config import get_config
 
-            self._anlauf_ms = max(0.0, float(get_config().get("voice.output.anlauf_ms", 300)))
+            standard = float(get_config().get("voice.output.anlauf_ms", 300))
         except Exception:  # noqa: BLE001
-            self._anlauf_ms = 300.0
+            standard = 300.0
+        # Der Anlauf gilt fuer JEDEN Satz, nicht nur nach einer langen Pause.
+        # Jeder Satz ist eine eigene WAV und ein neuer Ausgabestrom; das
+        # Gerat verliert beim Start die ersten Hunderter Millisekunden. Ohne
+        # Anlauf vor jedem Satz verschluckt es den Satzanfang - bis zum
+        # ganzen ersten Wort.
+        self._anlauf_ms = max(0.0, float(anlauf_ms)) if anlauf_ms is not None else max(0.0, standard)
         self._letztes_ende = 0.0
         self._trailing_silence_ms = max(20.0, min(180.0, float(trailing_silence_ms)))
         self._on_level = on_level
@@ -90,6 +97,17 @@ class AudioPlayer:
         self._playing = threading.Event()
         self._lock = threading.Lock()
         self._current: Path | None = None
+
+    def _anlauf_ms_fuer_pause(self, pause: float) -> float:
+        """Anlaufstille vor jedem Satz.
+
+        Die Pause ist irrelevant: Jeder Satz ist eine eigene Wiedergabe und
+        ein neuer Ausgabestrom. Das Gerat verliert beim Start die ersten
+        Millisekunden, deshalb steht vor jedem Satz der volle Anlauf - auch
+        direkt nach dem vorigen Satz.
+        """
+
+        return self._anlauf_ms
 
     # --- Verfügbarkeit -------------------------------------------------------------
 
@@ -260,7 +278,7 @@ class AudioPlayer:
         buffered_reported = False
         with output:
             pause = time.monotonic() - float(getattr(self, "_letztes_ende", 0.0) or 0.0)
-            anlauf_ms = getattr(self, "_anlauf_ms", 300.0) if pause > 1.5 else 40.0
+            anlauf_ms = self._anlauf_ms_fuer_pause(pause)
             stille = int(int(stream.sample_rate) * anlauf_ms / 1000.0)
             if stille > 0:
                 output.write(b"\x00\x00" * int(stream.channels) * stille)
@@ -332,13 +350,15 @@ class AudioPlayer:
                 return False
 
             with stream:
-                # Anlauf (12.11.2026): Ein frisch geoeffnetes Ausgabegeraet
-                # verschluckt unter Windows (und erst recht ueber Bluetooth)
-                # die ersten Millisekunden - "der Anfang ist abgehackt".
-                # Nach einer Pause deshalb erst etwas Stille hineinschreiben;
-                # zwischen zwei Saetzen derselben Antwort nur ganz wenig.
+                # Anlauf (12.11.2026, ergaenzt): Ein frisch geoeffnetes
+                # Ausgabegeraet verschluckt unter Windows (und erst recht
+                # ueber Bluetooth) die ersten Millisekunden - "der Anfang
+                # ist abgehackt". Deshalb steht vor JEDEM Satz der volle
+                # Anlauf, nicht nur nach einer langen Pause: Zwischen zwei
+                # Saetzen derselben Antwort ist die Wiedergabe ein neuer
+                # Strom, und der Satzanfang muss davor geschuetzt sein.
                 pause = time.monotonic() - float(getattr(self, "_letztes_ende", 0.0) or 0.0)
-                anlauf_ms = self._anlauf_ms if pause > 1.5 else min(self._anlauf_ms, 40.0)
+                anlauf_ms = self._anlauf_ms_fuer_pause(pause)
                 stille = int(rate * anlauf_ms / 1000.0)
                 if stille > 0:
                     stream.write(b"\x00\x00" * channels * stille)
@@ -454,7 +474,11 @@ class AudioPlayer:
             frame = samples[start : start + block_samples]
             if frame:
                 levels.append(rms(frame))
-        active = [index for index, level in enumerate(levels) if level >= 0.004]
+        # 0.002 statt 0.004: Der Schwellwert darf den Einstieg eines
+        # Wortes nicht als Stille verstehen. Sonst schneidet die
+        # Randstillen-Begrenzung den ersten Laut ab - genau das,
+        # was bei "Guten Tag" zu "Tag" fuehrt.
+        active = [index for index, level in enumerate(levels) if level >= 0.002]
         if not active:
             return 0, total_frames
 

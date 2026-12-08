@@ -16,6 +16,40 @@ def _wahr(wert: Any) -> bool:
     return str(wert).strip().lower() in ("true", "1", "ja", "yes")
 
 
+def forschungsbericht_angefragt(text: str, verlauf: str = "") -> bool:
+    """True, wenn Marc eine Auskunft aus dem Lauf will - nicht einen Lauf starten.
+
+    Die aktuelle Nachricht entscheidet ueber 'starten'; der Verlauf duerft
+    bereits gefragte Fragen tragen ('zähl mir diese auch bitte').
+    """
+
+    aktuell = " ".join(str(text or "").lower().split())
+    if not aktuell:
+        return False
+    if any(
+        wort in aktuell
+        for wort in (
+            "starte einen", "starte sofort", "startet einen",
+            "forschungslauf starten", "lernlauf starten",
+        )
+    ):
+        return False
+    k = " ".join(f"{aktuell} {verlauf}".lower().split())
+    fragt = any(
+        wort in k
+        for wort in (
+            "was hast du", "was habe ich", "was sind deine", "welche",
+            "bericht", "erzähl", "erzaehle", "liste", "zähl", "zähl mir",
+            "wie viel", "was ist neu", "was lernst du",
+        )
+    )
+    thema = any(
+        wort in k
+        for wort in ("forschung", "studie", "wissenschaft", "erkenntnis", "gelernt", "neues", "neue", "lernen")
+    )
+    return fragt and thema
+
+
 class ForschungNeuesTool(Tool):
     name = "forschung_neues"
     description = (
@@ -40,7 +74,7 @@ class ForschungNeuesTool(Tool):
             tage = max(1, min(int(arguments.get("tage") or 7), 90))
         except (TypeError, ValueError):
             tage = 7
-        eintraege = await asyncio.to_thread(fl.neues, tage=tage, gebiet=gebiet, hoechstens=15)
+        eintraege = await asyncio.to_thread(fl.neues, tage=tage, gebiet=gebiet, hoechstens=10)
         if not eintraege:
             letzter = fl.stand_lesen().get("letzter_lauf")
             return ToolResult.success(
@@ -48,7 +82,34 @@ class ForschungNeuesTool(Tool):
                 f"gelernt{'' if letzter else ' - der erste Forschungslauf steht noch aus'}. "
                 "Mit 'forschungslauf_starten' kann ich sofort nachsehen."
             )
-        zeilen = [f"- [{e['gebiet']}] {e['titel']} ({e['url']})" for e in eintraege]
+        # Der Stand protokolliert seit dem Fix den Erkenntnisteil. Aeltere
+        # Eintraege haben ihn nicht; der Wissensbestand nachschlagen, sonst
+        # waere der Bericht nur eine Liste von Titeln.
+        try:
+            from backend.knowledge.wissensbibliothek import bibliothek
+
+            wissen = bibliothek()
+            for e in eintraege:
+                if e.get("text"):
+                    continue
+                try:
+                    funde = wissen.suche(e["titel"], limit=1)
+                    if funde and str(funde[0].titel) == e["titel"]:
+                        e["text"] = funde[0].text
+                except Exception:  # noqa: BLE001 - ein fehlender Treffer ist kein Abbruch
+                    logger.debug("Karte nicht im Wissensbestand gefunden: %s", e.get("titel"))
+        except Exception:  # noqa: BLE001
+            logger.debug("Wissensbestand für den Forschungsbericht nicht verfügbar.")
+
+        zeilen = []
+        for e in eintraege:
+            kern = fl.karte_kern(e.get("text", ""), 400)
+            einordnung = fl.einordnung_der_karte(e.get("text", ""))
+            zeile = f"- [{e['gebiet']}] {e['titel']}: {kern or 'ohne Erkenntnis'}"
+            if einordnung:
+                zeile += f" (Einordnung: {einordnung})"
+            zeile += f" ({e['url']})"
+            zeilen.append(zeile)
         if _wahr(arguments.get("zeigen", False)):
             from backend.knowledge.themenbrowser import liste_zeigen
 
@@ -92,6 +153,7 @@ class ForschungslaufStartenTool(Tool):
                 melden(
                     f"Der Forschungslauf{' zu ' + thema if thema else ''} ist fertig: "
                     + (f"{n} neue Erkenntnisse aufgenommen." if n else "nichts Neues gefunden.")
+                    + (fl.bericht_kurz(bericht.get("neu", [])) if n else "")
                 )
             except Exception:  # noqa: BLE001
                 logger.exception("Forschungslauf auf Zuruf abgebrochen.")

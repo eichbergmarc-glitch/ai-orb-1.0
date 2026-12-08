@@ -370,6 +370,7 @@ class Runtime:
             security=self.security,
             answer=self._answer_spoken,
             answer_stream=self._answer_spoken_stream,
+            orchestrator=self.orchestrator,
         )
         # Ein Providerwechsel wird auch auf die Stimme angewendet. Dadurch
         # nutzt die Bestaetigung "Offlinebetrieb ist aktiv" bereits Piper/
@@ -477,6 +478,10 @@ class Runtime:
         # dort wird abgelesen, wo der Benutzer steht - im Gespraech, nicht
         # in einem Test.
         self.orchestrator.attach_lernstand(self.lernstand)
+        # Die laufende Vorlesung bekommt denselben Stand. Sie liest mit,
+        # was schon berührt ist, und trägt Wortmeldungen im fachlichen
+        # Kontext ein - ohne Doppelzaehlung im allgemeinen Mitlesen.
+        self.voice.set_lernstand(self.lernstand)
         # Der Lehrplan: die Gebiete, die sich der Benutzer gewuenscht hat.
         #
         # Eingetragen werden FRAGEN, keine Stichworte. Ein Thema wie

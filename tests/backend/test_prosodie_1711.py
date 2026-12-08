@@ -208,6 +208,12 @@ def test_kartoffel_server_uebersetzt_laute() -> None:
 def test_regie_fuer_satz_statt_schnitt() -> None:
     segmente = zerlegen("Das ist <emphasis>der eigentliche Punkt hier</emphasis>.<pause 0.6> <slow>Dann ganz ruhig weiter</slow>.")
     regie = prosodie.regie_fuer_satz(segmente)
-    assert "mit Nachdruck" in regie and "langsamer" in regie and "0.6 Sekunden" in regie
+    assert "langsamer" in regie
+    assert "Beenden Sie ruhiger und langsamer" in regie
+    assert "hervorheben" in regie
+    assert "0.6 Sekunden" in regie
     assert "in einem Bogen" in regie
+    # Wichtig: keine Anfuehrungszeichen um Textteile - sonst liest die
+    # Stimme die Regie teilweise mit vor.
+    assert "«" not in regie and "»" not in regie
     assert prosodie.regie_fuer_satz(zerlegen("Ganz normal.")) == ""

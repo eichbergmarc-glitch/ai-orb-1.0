@@ -19,6 +19,21 @@ def test_guter_plan_wird_uebernommen() -> None:
     assert plan.als_ereignis()["layout"] == "timeline"
 
 
+def test_vier_karten_mit_erlaengtem_text_werden_uebernommen() -> None:
+    karten = ",".join(
+        f'{{"titel": "Punkt {i}", "text": "Das ist der {i}. Punkt mit einer konkreten '
+        f'Erklärung und einem Beispiel."}}'
+        for i in range(1, 5)
+    )
+    plan = auswerten(
+        f'{{"titel": "T", "darstellung": "overview", "karten": [{karten}], '
+        f'"bildbegriff": ""}}'
+    )
+    assert plan is not None
+    assert len(plan.karten) == 4
+    assert all(len(karte["text"]) <= 240 for karte in plan.karten)
+
+
 def test_abstrakter_abschnitt_ohne_bild() -> None:
     plan = auswerten('{"titel": "Quellenkritik", "darstellung": "enumeration", '
                      '"karten": [{"titel": "Herkunft", "text": "Wer hat die Quelle verfasst?"}, '
@@ -39,7 +54,7 @@ def test_unbekannte_darstellung_und_zu_lange_texte() -> None:
                      '{"titel": "B2", "text": "kurz und klar"}]}')
     assert plan is not None
     assert plan.darstellung == "overview"
-    assert len(plan.karten[0]["text"]) <= 170
+    assert len(plan.karten[0]["text"]) <= 240
     assert len(plan.karten) == 2  # doppelte Karte entfernt
 
 

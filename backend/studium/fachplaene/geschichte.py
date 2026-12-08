@@ -345,9 +345,9 @@ _EPOCHEN = Gebiet(
             baut_auf=("ges-epochen",),
             fuehrt_zu=("ges-reformation",),
             begriffe=(
-                "Lehnswesen", "Vasall", "Investitur", "Investiturstreit",
-                "Gregor VII.", "Heinrich IV.", "Canossa", "Wormser Konkordat",
-                "Zweischwerterlehre", "Personenverbandsstaat",
+                "Mittelalter", "Lehnswesen", "Vasall", "Investitur",
+                "Investiturstreit", "Gregor VII.", "Heinrich IV.", "Canossa",
+                "Wormser Konkordat", "Zweischwerterlehre", "Personenverbandsstaat",
             ),
             literatur=(
                 "Marc Bloch: Die Feudalgesellschaft",

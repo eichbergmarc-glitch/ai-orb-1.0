@@ -58,7 +58,7 @@ from backend.studium.vorlesungs_session import (
 from backend.studium.vorlesungs_bilder import (
     bild_passt,
     bild_treffer_bewerten,
-    bildsuchbegriffe,
+    tafel_bildbegriffe,
     uebersichtsart,
     uebersichtskarten,
     vorlesungsfolie_titel,
@@ -1167,6 +1167,16 @@ class Orchestrator:
 
         self._lernstand = lernstand
 
+    def set_in_vorlesung(self, aktiv: bool) -> None:
+        """Schaltet das allgemeine Mitlesen während einer Vorlesung ab.
+
+        Die Vorlesung liest ihre Wortmeldungen selbst mit dem richtigen
+        Thema ein. Ohne diese Sperre würde dieselbe Äusserung zweimal
+        gezählt - einmal allgemein und einmal im fachlichen Kontext.
+        """
+
+        self._in_vorlesung = bool(aktiv)
+
     def _aus_dem_gespraech_lernen(self, text: str) -> str:
         """Liest an einer Aeusserung ab, wo der Benutzer steht.
 
@@ -1180,6 +1190,8 @@ class Orchestrator:
         verhindern.
         """
 
+        if ist_vorlesungssegment(text) or getattr(self, "_in_vorlesung", False):
+            return ""
         lernstand = getattr(self, "_lernstand", None)
         if lernstand is None or not text.strip():
             return ""
@@ -2384,6 +2396,75 @@ class Orchestrator:
             r"quellen\b.{0,60}\b(?:an|ein|hinzu)\b", text, re.IGNORECASE
         ) and re.search(r"quell|literatur|zitat|beleg", text, re.IGNORECASE)
           and not re.search(r"\b(such|find|recherchier)\w*\b.{0,40}\b(neue|weitere|mehr)\b", text, re.IGNORECASE))
+        # Ein Schreibauftrag hat Vorrang vor Recherche- und Quellenverwaltung:
+        # „Recherchiere und schreibe Kapitel 1“ ist ein Schreibauftrag, keine
+        # reine Literaturrecherche. Sonst startete Synapse die Recherche und
+        # schrieb nie ins Buch.
+        quelle_einarbeiten = bool(
+            re.search(r"quellen? (?:im )?(?:text|dokument)|quellen (?:an|ein|hinzu)|belege",
+                      text, re.IGNORECASE)
+            and not re.search(r"aufzählung|aufzaehlung|liste|zahlen", text, re.IGNORECASE)
+        )
+        schreib_wunsch = None
+        if (tools_available and not quelle_einarbeiten
+                and re.search(
+                    r"\b(schreib\w*|verfass\w*|formulier\w*|ergänz\w*|ergaenz\w*|aufzähl\w*|aufzaehl\w*)\b",
+                    text, re.IGNORECASE
+                ) and re.search(r"\b(kapitel|buch|dokument|unterkapitel)\b", text, re.IGNORECASE)):
+            try:
+                from backend.knowledge import buchprojekt as _bp
+
+                if _bp.alle_buecher():
+                    schreib_wunsch = _bp.schreibauftrag_verstehen(text, _bp.laden(""))
+            except Exception:  # noqa: BLE001 - der Schreibfall bleibt offen fuer das Modell.
+                schreib_wunsch = None
+        # 27.11.2026: Kapitel aus einem Anhang-Dokument. Die Quelle ist die
+        # Datei, nicht das Modell: "Kapitel 1 aus den Infos, die ich gegeben
+        # habe" liest das PDF/ODT und ersetzt das Kapitel. Sonst schreibt
+        # Synapse wieder allgemeine Weltreiche statt deiner Angaben.
+        dokument_wunsch = None
+        dokument_erledigt = False
+        if tools_available and self._tool_engine is not None:
+            try:
+                from backend.knowledge import buchprojekt as _bp
+
+                if _bp.alle_buecher():
+                    dokument_wunsch = _bp.dokument_zu_kapitel(text, _bp.laden(""))
+            except Exception:  # noqa: BLE001
+                dokument_wunsch = None
+        if dokument_wunsch:
+            try:
+                from backend.knowledge import buchprojekt as _bp
+
+                kapitel_nr, pfad = dokument_wunsch
+                meldung = _bp.kapitel_aus_dokument(
+                    _bp.laden(""), kapitel_nr, pfad, modus="ersetzen")
+                vorab_ergebnisse["abschnitt_verfassen"] = meldung
+                context_block = "\n\n".join(
+                    part for part in (
+                        context_block,
+                        "Soeben ausgefuehrt (nicht noch einmal aufrufen): " + meldung +
+                        "\nDas Kapitel steht jetzt im Buch. Antworte in einem kurzen Satz, "
+                        "was geaendert ist. Rufe abschnitt_verfassen nicht erneut auf.",
+                    ) if part
+                )
+                buchwunsch_erledigt = True
+                dokument_erledigt = True
+                schreib_wunsch = None
+                literaturwunsch = False
+                verzeichniswunsch = False
+                logger.info("Kapitel %d aus Anhang %s ersetzt: %s", kapitel_nr, pfad.name, meldung)
+            except Exception as fehler:  # noqa: BLE001 - dann normal weiter
+                logger.exception("Kapitel aus Dokument liess sich nicht schreiben.")
+                context_block = "\n\n".join(
+                    part for part in (
+                        context_block,
+                        "Das Kapitel aus dem Dokument liess sich nicht schreiben: " + str(fehler),
+                    ) if part
+                )
+        if schreib_wunsch:
+            literaturwunsch = False
+            verzeichniswunsch = False
         if verzeichniswunsch:
             literaturwunsch = False
             if tools_available and self._tool_engine is not None:
@@ -2587,7 +2668,7 @@ class Orchestrator:
         # Einleitung nicht am Ende des Buches" - das Modell versprach es fuenfmal
         # und rief nie ein Werkzeug. Klare Aenderungen laufen jetzt direkt.
         if tools_available and self._tool_engine is not None and not literaturwunsch and not neues_buch \
-                and not eingefuegt and re.search(
+                and not eingefuegt and not dokument_erledigt and re.search(
             r"untertitel|einleitung|vorwort|kapitel|reihenfolge|schreib|verfass|formulier|überarbeit", text, re.IGNORECASE
         ):
             try:
@@ -2598,7 +2679,7 @@ class Orchestrator:
                     erledigt = []
                     # "Schreib eine neue Einleitung" - das Werkzeug schreibt selbst ins Buch,
                     # statt dass das Modell den Text vorliest (23.11.2026).
-                    schreiben = _bp.schreibauftrag_verstehen(text, _daten)
+                    schreiben = schreib_wunsch or _bp.schreibauftrag_verstehen(text, _daten)
                     if schreiben:
                         lauf = await self._tool_engine.direkt_ausfuehren("abschnitt_verfassen", schreiben)
                         meldung = lauf.result.output if lauf.result.ok else (
@@ -3246,11 +3327,13 @@ class Orchestrator:
             plan = await self._tafel_planen(abschnitt, auftrag)
             if generation != self._vorlesungsbild_generation:
                 return
-            if plan is not None:
-                begriffe = [plan.bildbegriff] if plan.bildbegriff else []
-            else:
-                begriffe = bildsuchbegriffe(abschnitt, auftrag)
+            begriffe = tafel_bildbegriffe(
+                abschnitt,
+                auftrag,
+                plan.bildbegriff if plan is not None else "",
+            )
             bild: dict[str, str] | None = None
+            suchbegriff = ""
             for begriff in begriffe:
                 schluessel = begriff.casefold()
                 bild = self._vorlesungsbild_cache.get(schluessel)
@@ -3295,6 +3378,7 @@ class Orchestrator:
                         "kind": "photo",
                     }
                     self._vorlesungsbild_cache[schluessel] = bild
+                suchbegriff = begriff
                 break
 
             # Ein langsamer alter Abruf darf die Tafel des inzwischen
@@ -3334,11 +3418,7 @@ class Orchestrator:
                 themenbrowser.zeigen(
                     titel,
                     art="vorlesung",
-                    suchbegriff=(
-                        plan.bildbegriff
-                        if plan is not None and plan.bildbegriff
-                        else f"{thema_gesamt} {titel}".strip()
-                    ),
+                    suchbegriff=suchbegriff or f"{thema_gesamt} {titel}".strip(),
                     untertitel=thema_gesamt,
                     karten=karten,
                 )

@@ -29,6 +29,7 @@ from backend.grafik.diagramm import DiagrammFehler, Reihe, diagramm_zeichnen
 from backend.grafik.infografik import infografik_zeichnen
 from backend.security.security_engine import SecurityEngine
 from backend.system.logging_setup import get_logger
+from backend.studium.praesentation import datei_url
 from backend.tools.base_tool import Tool, ToolParameter, ToolResult
 from backend.utils.paths import get_data_dir
 
@@ -610,7 +611,7 @@ def _im_browser_oeffnen(pfad: Path) -> bool:
     import webbrowser
 
     try:
-        return webbrowser.open(f"file:///{str(pfad).lstrip('/')}", new=2)
+        return webbrowser.open(datei_url(pfad), new=2)
     except Exception:  # noqa: BLE001
         logger.exception("Die Bilderschau liess sich nicht oeffnen.")
         return False

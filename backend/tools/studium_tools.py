@@ -38,7 +38,7 @@ from backend.studium.landkarte import (
     thema_suchen,
 )
 from backend.studium.lernstand import Lernstand
-from backend.studium.praesentation import Folie, Praesentation
+from backend.studium.praesentation import Folie, Praesentation, datei_url
 from backend.studium.vorlesungs_bilder import (
     bild_passt,
     bild_treffer_bewerten,
@@ -362,6 +362,7 @@ class FolienZeigen(Tool):
             "Die Folien, je eine als Objekt mit 'titel' und 'punkte' (Liste "
             "kurzer Stichworte, keine Sätze). Zusätzlich möglich: 'bild' "
             "(Suchbegriff für ein Bild aus dem Netz), 'zitat' und 'quelle'. "
+            "Fehlt 'bild', sucht der Orb aus der Folientitel ein passendes Bild. "
             "Drei bis acht Folien sind genug.",
         ),
         ToolParameter("thema", "string",
@@ -384,6 +385,7 @@ class FolienZeigen(Tool):
         p.hinzufuegen(Folie(art="titel", titel=titel))
 
         gesucht = 0
+        max_bilder = 5
         for eintrag in roh[:12]:
             if not isinstance(eintrag, dict):
                 continue
@@ -394,7 +396,9 @@ class FolienZeigen(Tool):
             )
             bildpfad, nachweis = "", ""
             begriff = str(eintrag.get("bild", "") or "").strip()
-            if begriff and gesucht < 4:
+            if not begriff and punkte:
+                begriff = folientitel or " ".join(punkte[:2])
+            if begriff and gesucht < max_bilder:
                 kontext = f"{folientitel}. {' '.join(punkte)}"
                 bildpfad, nachweis = await asyncio.to_thread(
                     _bild_besorgen,
@@ -438,6 +442,45 @@ class FolienZeigen(Tool):
         )
 
 
+_ABSTRAKTE_BILDWORT = {
+    "die", "der", "das", "den", "dem", "ein", "eine", "einen", "einem",
+    "am", "im", "zu", "von", "mit", "und", "oder", "fuer", "für", "aus",
+    "bei", "uber", "über", "auf", "in", "an", "als", "wie", "was", "worin",
+}
+
+
+def _kurzer_bildbegriff(begriff: str) -> str:
+    """Eine breitere Variante, wenn der vollständige Titel nichts trifft.
+
+    ``Mittelalter Periodisierung`` sucht gut nach ``Mittelalter``; ein
+    genaueres Endungswort wie ``Periodisierung`` ist oft abstrakt. Die
+    Auswahl ist bewusst klein: sie darf nur als zweite, nicht als erste
+    Möglichkeit auftreten.
+    """
+
+    woerter = [
+        w.strip(" ,.;:!?-–—")
+        for w in str(begriff or "").split()
+        if w.strip(" ,.;:!?-–—")
+    ]
+    if not woerter:
+        return ""
+    if len(woerter) == 1:
+        return woerter[0]
+    inhalt = [
+        w for w in woerter if w.casefold() not in _ABSTRAKTE_BILDWORT
+    ]
+    if not inhalt:
+        return woerter[0]
+    letzter = inhalt[-1]
+    if (
+        len(inhalt) > 1
+        and letzter.casefold().endswith(("ung", "heit", "keit", "nis", "schaft"))
+    ):
+        return inhalt[-2]
+    return letzter
+
+
 def _bild_besorgen(
     begriff: str,
     nummer: int,
@@ -460,8 +503,11 @@ def _bild_besorgen(
         suchfragen = bildsuchbegriffe(kontext, f"Thema: {begriff}")
         if begriff not in suchfragen:
             suchfragen.append(begriff)
+        kurz = _kurzer_bildbegriff(begriff)
+        if kurz and kurz not in suchfragen:
+            suchfragen.append(kurz)
         gesehen: set[str] = set()
-        for suchfrage in suchfragen[:4]:
+        for suchfrage in suchfragen[:6]:
             if suchfrage.casefold() in gesehen:
                 continue
             gesehen.add(suchfrage.casefold())
@@ -508,7 +554,7 @@ def _oeffnen(pfad: Path) -> bool:
     """
 
     try:
-        return webbrowser.open(f"file:///{str(pfad).lstrip('/')}", new=2)
+        return webbrowser.open(datei_url(pfad), new=2)
     except Exception:  # noqa: BLE001
         logger.exception("Die Präsentation liess sich nicht öffnen.")
         return False

@@ -17,6 +17,7 @@ import math
 import urllib.error
 import wave
 from pathlib import Path
+from types import SimpleNamespace
 
 from backend.audio.player import AudioPlayer
 from backend.audio.vad import VadState, VoiceActivityDetector, rms
@@ -31,6 +32,8 @@ from backend.tts.remote_tts_engine import RemoteTtsEngine
 from backend.tts.supertonic_engine import SupertonicEngine
 from backend.tts.tts_manager import TtsManager
 from backend.whisper.wake_word import WakeWordDetector, normalize, similarity
+from backend.voice.voice_pipeline import VoicePipeline
+from backend.whisper.transcriber import Transcript
 
 
 # --- Weckwort ----------------------------------------------------------------
@@ -582,6 +585,215 @@ def test_ueberfluessige_randstille_wird_auf_einen_kurzen_atemrand_begrenzt(
     assert 15000 <= start <= 16000
     assert 32000 <= end <= 33400
     assert (end - start) / 16000 < 1.15
+
+
+def test_anlauf_vor_jedem_satz_wird_als_stille_geschrieben(tmp_path, monkeypatch) -> None:
+    """Der volle Anlauf steht vor jedem Satz - auch kurz nach dem vorigen."""
+
+    import sys
+    import time
+
+    player = AudioPlayer(anlauf_ms=500, trim_boundary_silence=False)
+    path = _write_tone(tmp_path / "satz.wav", 5000)
+    writes: list[int] = []
+
+    class FakeStream:
+        def __init__(self, **kwargs) -> None:
+            pass
+
+        def __enter__(self) -> "FakeStream":
+            return self
+
+        def __exit__(self, *args) -> bool:
+            return False
+
+        def write(self, data: bytes) -> int:
+            writes.append(len(data))
+            return len(data)
+
+    class FakeSoundDevice:
+        RawOutputStream = FakeStream
+
+    monkeypatch.setitem(sys.modules, "sounddevice", FakeSoundDevice)
+    # Kurz nach dem vorigen Ton: Die alte Logik wuerde hier nur 40 ms
+    # Anlauf schreiben. Der Test schreibt also gegen die alte Faehigkeit.
+    player._letztes_ende = time.monotonic() - 0.1
+
+    assert player._play_with_sounddevice(path) is True
+    # 500 ms bei 16 kHz, Mono, 16 Bit.
+    assert writes[0] == int(0.5 * 16000 * 2)
+
+
+def test_randtrim_misst_einen_leisen_wortstart(tmp_path: Path) -> None:
+    """Der Einstieg eines Wortes darf nicht als Randstille verschwinden."""
+
+    import array
+
+    # 200 ms Stille, dann 200 ms ein leiser Ton (RMS ~0.0032), dann laute
+    # Sprache. Der leise Einstieg liegt ueber der neuen 0.002-Schwelle,
+    # unter der alten 0.004 waere er als Stille verschwunden.
+    values = [0] * 3200 + _tone(150, 3200) + _tone(8000, 1600)
+    path = tmp_path / "leiser-anfang.wav"
+    with wave.open(str(path), "wb") as handle:
+        handle.setnchannels(1)
+        handle.setsampwidth(2)
+        handle.setframerate(16000)
+        handle.writeframes(array.array("h", values).tobytes())
+
+    player = AudioPlayer(
+        trim_boundary_silence=True,
+        leading_silence_ms=0,
+        trailing_silence_ms=0,
+    )
+    start, _ = player._playback_bounds(path)
+
+    assert 3200 <= start <= 4000
+
+
+def test_neue_zwischenrufe_werden_erkannt() -> None:
+    """Neue, typische Abbruchformulierungen treffen die Zwischenruf-Liste."""
+
+    pipeline = object.__new__(VoicePipeline)
+    pipeline._gesprochene_woerter = set()
+    for phrase in (
+        "unterbreche mich",
+        "unterbrechen!",
+        "stoppen",
+        "hör nicht mehr",
+        "lass das",
+        "hinweg",
+    ):
+        assert pipeline._ist_zwischenruf(phrase), phrase
+
+
+class _StopErkenner:
+    """Erkennner, der ein festes Fenster ohne echtes Modell liefert."""
+
+    load_failed = False
+
+    def __init__(self, text: str) -> None:
+        self.text = text
+
+    async def transcribe(self, path, **kwargs) -> Transcript:
+        return Transcript(text=self.text, confidence=0.9)
+
+
+def _pipeline_hoerfenster(text: str, aufrufe: list[str]) -> VoicePipeline:
+    pipeline = object.__new__(VoicePipeline)
+    pipeline._vorlesung = type("_Vorlesung", (), {"aktiv": True})()
+    pipeline._listening_for_stop = True
+    pipeline._interrupted = asyncio.Event()
+    pipeline._interrupt_on_speech = True
+    pipeline._stimme = type("_Stimme", (), {"aktiv": False})()
+    pipeline._stop_words = {"stop", "stopp", "halt"}
+    pipeline._gesprochene_woerter = set()
+    pipeline._fremd_mindestsicherheit = 0.9
+    pipeline._fremd_folge = 0
+    pipeline._fremd_fenster_noetig = 2
+    pipeline._stop_fenster_verfall = 2.5
+    pipeline._stop_laeufe = 0
+    pipeline._stop_check_busy = False
+    pipeline._pending_stop_window = None
+    pipeline._stop_grossmodell_gemeldet = False
+    pipeline._spaeher_merken = lambda warteter_text: None
+    pipeline.interrupt = lambda: aufrufe.append("interrupt")
+    erkenner = _StopErkenner(text)
+    pipeline._stop_transcriber = erkenner
+    pipeline._stop_spaeher_erkenner = erkenner
+    return pipeline
+
+
+def test_hoerfenscherz_stoert_laufe_vorlesung_nicht(tmp_path: Path) -> None:
+    """Whisper-Halluzination bei Stille stoppen keine laufende Vorlesung."""
+
+    aufrufe: list[str] = []
+    pipeline = _pipeline_hoerfenster("I have been", aufrufe)
+
+    async def _lauf() -> None:
+        pfad = tmp_path / "fenster.wav"
+        pfad.write_bytes(b"RIFF")
+        await pipeline._check_stop_window(pfad)
+
+    asyncio.run(_lauf())
+    assert aufrufe == []
+
+
+def test_stop_wort_bricht_auch_laufe_vorlesung_ab(tmp_path: Path) -> None:
+    """Ein echtes Stop-Wort bleibt auch waehrend der Vorlesung wirksam."""
+
+    aufrufe: list[str] = []
+    pipeline = _pipeline_hoerfenster("stop", aufrufe)
+
+    async def _lauf() -> None:
+        pfad = tmp_path / "fenster.wav"
+        pfad.write_bytes(b"RIFF")
+        await pipeline._check_stop_window(pfad)
+
+    asyncio.run(_lauf())
+    assert aufrufe == ["interrupt"]
+
+
+def test_vorlesung_beantwortet_ein_zwischenruf_nicht(tmp_path: Path) -> None:
+    """Eine Wortmeldung geht in den Lernstand, ohne die Vorlesung zu unterbrechen."""
+
+    aufgerufen: list[str] = []
+
+    async def _lauf() -> None:
+        pipeline = object.__new__(VoicePipeline)
+        pipeline._wake_word = SimpleNamespace(
+            detect=lambda text: SimpleNamespace(detected=False),
+            strip_wake_word=lambda text: text,
+        )
+
+        async def _menue(text: str) -> bool:
+            return False
+
+        async def _tagebuch(text: str, turn: object) -> bool:
+            return False
+
+        async def _set_state(state: object) -> None:
+            return None
+
+        async def _stimme_befehl(text: str) -> bool:
+            return False
+
+        async def _diktat_befehl(text: str) -> bool:
+            return False
+
+        async def _respond(*args: object, **kwargs: object) -> None:
+            aufgerufen.append("beantwortet")
+
+        pipeline._menue_befehl = _menue
+        pipeline._tagebuch_aufnahme = _tagebuch
+        pipeline._set_state = _set_state
+        pipeline._stimme_befehl = _stimme_befehl
+        pipeline._diktat_befehl = _diktat_befehl
+        pipeline._respond = _respond
+        pipeline._diktat = None
+        pipeline._min_characters = 0
+        pipeline._hintergrund_erkennen = False
+        pipeline._freie_benutzeransprache_aktiv = lambda: False
+        pipeline._rueckfrage_unter = 0
+        pipeline._min_confidence = 0
+        pipeline._vorlesung = type(
+            "_Vorlesung",
+            (),
+            {
+                "aktiv": True,
+                "befehl": staticmethod(lambda text: ""),
+                "benutzer_unterbricht": lambda text, *args, **kwargs: aufgerufen.append(
+                    "gelernt"
+                ),
+            },
+        )()
+
+        await pipeline._handle_while_awake(
+            SimpleNamespace(text="Was ist das?", confidence=0.9),
+            object(),
+        )
+
+    asyncio.run(_lauf())
+    assert aufgerufen == ["gelernt"]
 
 
 def test_sehr_unterschiedliche_sprachpegel_naehren_sich_demselben_ziel(tmp_path: Path) -> None:
