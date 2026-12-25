@@ -715,7 +715,11 @@ class VoicePipeline:
 
         self._capture = AudioCapture(
             self._on_utterance,
-            on_interruption=self._on_interruption,
+            # VAD allein kennt keine Sprecheridentitaet. Der alte Callback
+            # stoppte bei jeder Stimme und sogar beim Echo des Lautsprechers.
+            # Unterbrechungen werden ausschliesslich ueber die geprueften
+            # Stop-Hoerfenster in _check_stop_window entschieden.
+            on_interruption=None,
             on_stop_window=self._on_stop_window,
             stop_window_ready=self._stop_window_aufnahmebereit,
             stop_window_ms=float(config.get("voice.stop_window_ms", 1200)),
@@ -1148,17 +1152,13 @@ class VoicePipeline:
         wer unterbricht, will in aller Regel sofort etwas loswerden.
         """
 
-        if not self._barge_in:
-            return
-
-        if not self._player.is_playing:
-            return
-
-        self._interrupted.set()
-        self._player.stop()
-        self._capture.mute(False)
-
-        logger.info("Der Benutzer ist dazwischengegangen – der Orb hört auf zu sprechen.")
+        # Absichtlich kein sofortiger Abbruch: Dieser Rueckruf stammt nur
+        # aus der Lautstaerke-/VAD-Erkennung. Er kann nicht unterscheiden,
+        # ob Marc, ein Gast oder die eigene TTS-Stimme spricht. Die
+        # Identitaetspruefung erfolgt in den ueberlappenden Stop-Hoerfenstern.
+        logger.debug(
+            "Ungepruefte VAD-Unterbrechung ignoriert; Sprecherpruefung folgt im Hoerfenster."
+        )
 
     def _stop_spaeher_fuer_ausgabe(self, result: Any) -> None:
         """Schaltet den Stop-Spaeher fuer die Wiedergabe dieses Satzes ein.
