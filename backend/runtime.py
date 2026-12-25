@@ -204,11 +204,13 @@ class Runtime:
         from backend.tools.file_tools import build_file_tools
         from backend.tools.grafik_tools import build_grafik_tools
         from backend.tools.pdf_tools import build_pdf_tools
+        from backend.tools.word_tools import build_word_tools
         from backend.tools.self_tools import build_self_tools
 
         self.neustarter = baue_neustarter(self.config)
         self.tools.register_many(build_file_tools(self.security))
         self.tools.register_many(build_pdf_tools(self.security))
+        self.tools.register_many(build_word_tools(self.security))
         # Bilder: selbst gezeichnete Diagramme, gesuchte Fotos, erzeugte
         # Illustrationen. Sie stehen direkt neben dem PDF-Werkzeug, weil sie
         # fast immer dafuer gebraucht werden - alle drei liefern einen Pfad,
