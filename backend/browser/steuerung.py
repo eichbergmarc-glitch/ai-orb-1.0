@@ -318,6 +318,37 @@ class Browsersteuerung:
         titel = await self._seite.title()
         return {"titel": titel or "", "url": self._seite.url}
 
+    async def youtube_suchen_und_abspielen(self, suchbegriff: str) -> dict[str, str]:
+        """Sucht ein YouTube-Video, oeffnet es und versucht die Wiedergabe zu starten."""
+        from urllib.parse import quote_plus
+
+        query = suchbegriff.strip()
+        if not query:
+            raise BrowserNichtBereit("Bitte nenne einen Song oder Interpreten.")
+        url = "https://www.youtube.com/results?search_query=" + quote_plus(query)
+        async with self._sperre:
+            await self._sicherstellen()
+            await self._seite.goto(url, wait_until="domcontentloaded")
+            try:
+                video_link = self._seite.locator("a#video-title").first
+                await video_link.wait_for(state="visible", timeout=12000)
+                titel = (await video_link.get_attribute("title")) or (await video_link.inner_text())
+                await video_link.click()
+                await self._seite.wait_for_url("**/watch**", timeout=12000)
+                try:
+                    play = self._seite.locator("button.ytp-large-play-button")
+                    if await play.is_visible(timeout=2500):
+                        await play.click(timeout=3000)
+                except Exception:  # noqa: BLE001 - Autoplay kann bereits laufen oder blockiert sein.
+                    pass
+                return {"titel": titel.strip(), "url": self._seite.url}
+            except Exception as error:  # noqa: BLE001
+                raise BrowserNichtBereit(
+                    "YouTube konnte kein Video automatisch starten. "
+                    "Moeglicherweise blockiert ein Cookie- oder Altersdialog die Wiedergabe. "
+                    f"Details: {error}"
+                ) from error
+
     async def stand(self) -> dict[str, str]:
         async with self._sperre:
             await self._sicherstellen()
