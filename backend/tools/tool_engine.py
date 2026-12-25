@@ -1040,6 +1040,7 @@ class ToolEngine:
             "geliked", "gelikt", "liebling", "favorit",
         )):
             dazu(
+                "youtube_musik", "browser_bedienen",
                 "musik_abspielen", "musik_suchen", "musik_steuern",
                 "playlists_ansehen", "playlist_erstellen", "playlist_ergaenzen",
                 "tidal_app", "lieblingssongs", "tidal_anmelden",
