@@ -1,0 +1,54 @@
+"""Word-Dokumente sind echte, lesbare DOCX-Pakete."""
+
+from __future__ import annotations
+
+import asyncio
+import zipfile
+from pathlib import Path
+from xml.etree import ElementTree as ET
+
+from backend.security.path_guard import PathDecision
+from backend.tools.word_tools import CreateWordTool
+
+
+class _Paths:
+    def check_write(self, candidate):  # noqa: ANN001
+        return PathDecision(True, Path(candidate).resolve())
+
+
+class _Security:
+    paths = _Paths()
+
+
+def test_word_werkzeug_erzeugt_gueltige_docx(tmp_path):
+    ziel = tmp_path / "bericht.docx"
+    result = asyncio.run(
+        CreateWordTool(_Security()).execute(
+            {
+                "titel": "Testbericht",
+                "inhalt": "# Einleitung\n\nEin editierbarer Absatz.\n- Erster Punkt",
+                "pfad": str(ziel),
+            }
+        )
+    )
+    assert result.ok, result.error
+    assert zipfile.is_zipfile(ziel)
+    with zipfile.ZipFile(ziel) as docx:
+        xml = docx.read("word/document.xml")
+        root = ET.fromstring(xml)
+    text = "".join(node.text or "" for node in root.iter() if node.tag.endswith("}t"))
+    assert "Testbericht" in text
+    assert "Ein editierbarer Absatz." in text
+    assert "Erster Punkt" in text
+
+
+def test_word_werkzeug_ueberschreibt_nicht_ohne_erlaubnis(tmp_path):
+    ziel = tmp_path / "bericht.docx"
+    ziel.write_bytes(b"bestehende datei")
+    result = asyncio.run(
+        CreateWordTool(_Security()).execute(
+            {"titel": "Test", "inhalt": "Dies ist ein ausreichend langer Inhalt.", "pfad": str(ziel)}
+        )
+    )
+    assert not result.ok
+    assert ziel.read_bytes() == b"bestehende datei"
