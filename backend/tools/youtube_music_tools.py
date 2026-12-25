@@ -1,33 +1,34 @@
-"""Oeffnet passende YouTube-Musik im Standardbrowser."""
+"""Steuert die YouTube-Musikwiedergabe im integrierten Browser."""
 
 from __future__ import annotations
 
-import asyncio
-import webbrowser
 from typing import Any
-from urllib.parse import quote_plus
 
+from backend.browser.steuerung import Browsersteuerung, BrowserNichtBereit
 from backend.tools.base_tool import Tool, ToolParameter, ToolResult
 
 
 class YouTubeMusikTool(Tool):
-    """Sucht Musik auf YouTube und oeffnet die Ergebnisse im Browser."""
+    """Sucht ein YouTube-Video und startet nach Moeglichkeit die Wiedergabe."""
 
     name = "youtube_musik"
     description = (
-        "Sucht Musik, Songs, Kuenstler oder Playlists auf YouTube und oeffnet "
-        "die passende YouTube-Suchergebnisseite im Standardbrowser. Benutze "
-        "dieses Werkzeug, wenn der Benutzer Musik auf YouTube hoeren oder "
-        "einen bestimmten Song abspielen moechte. YouTube kann vor der "
-        "Wiedergabe eine Benutzeraktion verlangen."
+        "Sucht Musik, Songs, Kuenstler oder Playlists auf YouTube, oeffnet "
+        "das erste passende Video im integrierten Browser und versucht die "
+        "Wiedergabe zu starten. Benutze dieses Werkzeug, wenn der Benutzer "
+        "Musik auf YouTube hoeren oder einen bestimmten Song abspielen moechte."
     )
     permission = "launch_application"
     parameters = (
         ToolParameter(
             "suchbegriff", "string",
-            "Songtitel, Interpret, Musikrichtung oder Playlist, die auf YouTube gesucht werden soll.",
+            "Songtitel, Interpret, Musikrichtung oder Playlist auf YouTube.",
         ),
     )
+
+    def __init__(self, browser: Browsersteuerung) -> None:
+        super().__init__()
+        self._browser = browser
 
     async def execute(self, arguments: dict[str, Any]) -> ToolResult:
         query = str(arguments.get("suchbegriff", "") or "").strip()
@@ -35,19 +36,18 @@ class YouTubeMusikTool(Tool):
             return ToolResult.failure("Bitte nenne einen Song, Interpreten oder Musikstil.")
         if len(query) > 200:
             return ToolResult.failure("Der Suchbegriff ist zu lang.")
-        url = "https://www.youtube.com/results?search_query=" + quote_plus(query)
         try:
-            opened = await asyncio.to_thread(webbrowser.open, url)
+            stand = await self._browser.youtube_suchen_und_abspielen(query)
+        except BrowserNichtBereit as error:
+            return ToolResult.failure(str(error))
         except Exception as error:  # noqa: BLE001
-            return ToolResult.failure(f"YouTube konnte nicht geoeffnet werden: {error}")
-        if not opened:
-            return ToolResult.failure("Der Standardbrowser liess sich nicht oeffnen.")
+            return ToolResult.failure(f"YouTube-Wiedergabe fehlgeschlagen: {error}")
         return ToolResult.success(
-            f"YouTube-Suche fuer '{query}' im Browser geoeffnet. "
-            "Bitte waehle das passende Video; YouTube kann einen Klick zum Starten verlangen.",
-            url=url,
+            f"YouTube-Video geoeffnet: {stand['titel']}. "
+            "Falls der Ton nicht startet, bitte einmal im Browser auf Wiedergabe klicken.",
+            titel=stand["titel"], url=stand["url"],
         )
 
 
-def build_youtube_tools() -> list[Tool]:
-    return [YouTubeMusikTool()]
+def build_youtube_tools(browser: Browsersteuerung) -> list[Tool]:
+    return [YouTubeMusikTool(browser)]
