@@ -690,7 +690,7 @@ def braucht_werkzeuge(text: str) -> bool:
 def will_dokument_erstellen(text: str) -> bool:
     """Erkennt einen Dateierstellungsauftrag, nicht den Wunsch vorzulesen."""
     knapp = " " + " ".join((text or "").lower().split()) + " "
-    if re.search(r"\\b(lies|lese|lies mir|vorles|vorlesen)\\b", knapp):
+    if re.search(r"\b(lies|lese|lies mir|vorles|vorlesen)\b", knapp):
         return False
     dokument = any(w in knapp for w in (" dokument", " word", " .docx", " docx", " datei"))
     aktion = any(w in knapp for w in (
@@ -703,8 +703,8 @@ def dokument_titel_aus(text: str) -> str:
     """Liest einen ausdrücklich genannten Titel aus dem Sprachauftrag."""
     knapp = " ".join((text or "").strip().split())
     match = re.search(
-        r"(?:mit\\s+dem\\s+titel|mit\\s+titel|namens|titel)\\s+(.+?)"
-        r"(?:\\s+(?:und|als|mit)\\s+(?:dem\\s+)?(?:inhalt|text|zusammenfassung)|[.!?]?$)",
+        r"(?:mit\s+dem\s+titel|mit\s+titel|namens|titel)\s+(.+?)"
+        r"(?:\s+(?:und|als|mit)\s+(?:dem\s+)?(?:inhalt|text|zusammenfassung)|[.!?]?$)",
         knapp,
         flags=re.IGNORECASE,
     )
@@ -3159,6 +3159,7 @@ class Orchestrator:
             )
             bild_geplant = True
         tool_runs = 0
+        runs: list[Any] = []
         #: Welche Werkzeuge wirklich liefen. Die blosse Anzahl genuegte
         #: der Anzeige, aber nicht dem Schattenlauf: Der vergleicht die
         #: WAHL des Werkzeugs, und dafuer braucht er Namen.
