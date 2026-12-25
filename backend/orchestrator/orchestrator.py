@@ -3309,10 +3309,10 @@ class Orchestrator:
                 if fehlende_hinweise:
                     answer_text += " " + " ".join(fehlende_hinweise)
 
-        # Dokumente werden deterministisch gespeichert, auch wenn das
-        # Sprachmodell den Werkzeugaufruf trotz eindeutiger Bitte auslaesst.
-        # Die Antwort wird danach auf den Speicherhinweis reduziert; der
-        # eigentliche Dokumenttext wird nicht vorgelesen.
+        # Dokumentauftraege duerfen niemals mit leerem/kurzem Werkzeuginhalt
+        # als erfolgreich gelten. Ein Modell kann einen formal erfolgreichen
+        # word_erstellen-Aufruf mit leerem Platzhalterinhalt liefern. In diesem
+        # Fall wird zuerst der eigentliche Text erzeugt und erst danach gespeichert.
         if dokument_auftrag and tools_available:
             word_laeufe = [
                 lauf for lauf in runs
@@ -3321,48 +3321,111 @@ class Orchestrator:
             word_erfolge = [
                 lauf for lauf in word_laeufe
                 if bool(getattr(getattr(lauf, "result", None), "ok", False))
+                and len(str((getattr(lauf, "arguments", {}) or {}).get("inhalt", "") or "").strip()) >= 120
             ]
-            if not word_erfolge:
-                dokument_inhalt = _prosodie_entfernen(str(answer_text or "")).strip()
-                if len(dokument_inhalt) >= 20:
+
+            # Der bereits erzeugte Antworttext kann als Dokumentinhalt dienen,
+            # sofern er wirklich Inhalt und nicht nur eine Speicherbestaetigung ist.
+            dokument_inhalt = ""
+            if word_erfolge:
+                dokument_inhalt = str(
+                    (getattr(word_erfolge[-1], "arguments", {}) or {}).get("inhalt", "") or ""
+                ).strip()
+            if len(dokument_inhalt) < 120:
+                kandidat = _prosodie_entfernen(str(answer_text or "")).strip()
+                bestaetigungs_text = any(
+                    marker in kandidat.lower()
+                    for marker in (
+                        "word-dokument wurde", "dokument wurde erstellt",
+                        "dokument wurde gespeichert", "datei wurde gespeichert",
+                        "hier ist dein dokument", "ich habe das dokument",
+                    )
+                )
+                if len(kandidat) >= 120 and not bestaetigungs_text:
+                    dokument_inhalt = kandidat
+
+            # Fehlt echter Inhalt, wird das Modell ausdruecklich mit dem
+            # urspruenglichen Auftrag beauftragt, den Text zu verfassen.
+            # Vorhandener Gespraechs-/Recherchekontext bleibt dabei erhalten.
+            if len(dokument_inhalt) < 120:
+                try:
+                    from backend.orchestrator.providers.base_provider import ChatMessage
+
+                    inhaltsauftrag = (
+                        "Verfasse jetzt den vollstaendigen Inhalt fuer das vom Benutzer "
+                        "verlangte Word-Dokument. Der urspruengliche Benutzerauftrag lautet:\n"
+                        + str(text)
+                        + "\n\nSchreibe den angeforderten Inhalt selbst ausformuliert und "
+                        "sachlich fundiert. Bei einer Zusammenfassung liefere eine echte "
+                        "inhaltliche Zusammenfassung mit mehreren aussagekraeftigen "
+                        "Abschnitten, nicht nur eine Ankuendigung. Verwende vorhandene "
+                        "Recherche- und Gespraechsinformationen. Erfinde keine Quellen, "
+                        "Zitate, Seitenzahlen oder bibliografischen Angaben. Wenn keine "
+                        "belastbaren Quellen vorliegen, kennzeichne das und erfinde kein "
+                        "Literaturverzeichnis. Gib ausschliesslich den Dokumentinhalt mit "
+                        "klaren Ueberschriften aus. Rufe KEIN Werkzeug auf."
+                    )
+                    inhaltsantwort = await self._providers.chat(
+                        list(messages) + [ChatMessage(role="user", content=inhaltsauftrag)]
+                    )
+                    kandidat = _prosodie_entfernen(
+                        str(getattr(inhaltsantwort, "text", "") or "")
+                    ).strip()
+                    if len(kandidat) >= 120:
+                        dokument_inhalt = kandidat
+                    else:
+                        logger.error(
+                            "Dokumentinhalt blieb trotz Nachgenerierung zu kurz (%d Zeichen).",
+                            len(kandidat),
+                        )
+                except Exception:  # noqa: BLE001
+                    logger.exception("Der eigentliche Dokumentinhalt konnte nicht erzeugt werden.")
+
+            # Erst wenn substanzieller Inhalt vorliegt, speichern. Ein leerer
+            # erfolgreicher Erstaufruf wird bei Bedarf durch diesen Inhalt ersetzt.
+            if len(dokument_inhalt) >= 120:
+                letzter_word_lauf = word_erfolge[-1] if word_erfolge else None
+                if letzter_word_lauf is not None and str(
+                    (getattr(letzter_word_lauf, "arguments", {}) or {}).get("inhalt", "") or ""
+                ).strip() == dokument_inhalt:
+                    pass
+                else:
+                    argumente = {
+                        "titel": dokument_titel_aus(text),
+                        "inhalt": dokument_inhalt,
+                        "ueberschreiben": True,
+                    }
+                    if letzter_word_lauf is not None:
+                        argumente["pfad"] = str(
+                            (getattr(letzter_word_lauf, "arguments", {}) or {}).get("pfad", "") or ""
+                        )
                     lauf = await self._tool_engine.direkt_ausfuehren(
-                        "word_erstellen",
-                        {
-                            "titel": dokument_titel_aus(text),
-                            "inhalt": dokument_inhalt,
-                        },
-                        actor="dokument-auftrag",
+                        "word_erstellen", argumente, actor="dokument-inhalt-sicherung"
                     )
                     runs.append(lauf)
                     tool_runs = len(runs)
-                    werkzeugnamen = [
-                        str(getattr(r, "tool", "")) for r in runs
-                    ]
-                    if lauf.result.ok:
-                        word_erfolge = [lauf]
-                    else:
-                        logger.error(
-                            "Dokumentauftrag fehlgeschlagen: %s",
-                            lauf.result.error,
-                        )
+                    werkzeugnamen = [str(getattr(r, "tool", "")) for r in runs]
+                    if not lauf.result.ok:
+                        logger.error("Dokument konnte mit Inhalt nicht gespeichert werden: %s", lauf.result.error)
                         answer_text = (
-                            "Das Word-Dokument konnte nicht gespeichert werden: "
+                            "Der Inhalt wurde erstellt, aber das Word-Dokument konnte nicht "
+                            "mit diesem Inhalt gespeichert werden: "
                             + str(lauf.result.error or "Unbekannter Fehler.")
                         )
-                else:
-                    answer_text = (
-                        "Ich habe noch keinen ausreichenden Dokumentinhalt erhalten "
-                        "und deshalb keine leere Datei gespeichert."
-                    )
-            if word_erfolge:
-                letzter_word_lauf = word_erfolge[-1]
-                answer_text = str(
-                    getattr(getattr(letzter_word_lauf, "result", None), "output", "")
-                    or "Das Word-Dokument wurde gespeichert."
-                )
+                    else:
+                        answer_text = str(lauf.result.output)
+                if word_erfolge and letzter_word_lauf is not None and answer_text == str(
+                    getattr(getattr(letzter_word_lauf, "result", None), "output", "") or ""
+                ):
+                    answer_text = str(letzter_word_lauf.result.output)
                 logger.info(
-                    "Dokumentauftrag abgeschlossen; Word-Datei gespeichert. "
-                    "Der Dokumentinhalt wird nicht vorgelesen."
+                    "Dokumentauftrag abgeschlossen; Word-Datei mit %d Zeichen Inhalt gespeichert.",
+                    len(dokument_inhalt),
+                )
+            else:
+                answer_text = (
+                    "Ich konnte den angeforderten Dokumentinhalt nicht zuverlässig erzeugen. "
+                    "Deshalb habe ich kein leeres oder unvollständiges Dokument als fertig gemeldet."
                 )
 
         # Was während des Denkens schon gesprochen wurde, darf nicht noch
