@@ -206,6 +206,7 @@ class Runtime:
         from backend.tools.pdf_tools import build_pdf_tools
         from backend.tools.word_tools import build_word_tools
         from backend.tools.odt_tools import build_odt_tools
+        from backend.tools.youtube_music_tools import build_youtube_tools
         from backend.tools.self_tools import build_self_tools
 
         self.neustarter = baue_neustarter(self.config)
@@ -213,6 +214,7 @@ class Runtime:
         self.tools.register_many(build_pdf_tools(self.security))
         self.tools.register_many(build_word_tools(self.security))
         self.tools.register_many(build_odt_tools(self.security))
+        self.tools.register_many(build_youtube_tools())
         # Bilder: selbst gezeichnete Diagramme, gesuchte Fotos, erzeugte
         # Illustrationen. Sie stehen direkt neben dem PDF-Werkzeug, weil sie
         # fast immer dafuer gebraucht werden - alle drei liefern einen Pfad,
