@@ -1279,6 +1279,8 @@ class VoicePipeline:
                 urteil.geprueft
                 and urteil.akzeptiert
                 and urteil.wer == "benutzer"
+                and urteil.aehnlichkeit
+                >= float(getattr(self, "_barge_in_min_aehnlichkeit", 0.82))
             )
         except Exception:  # noqa: BLE001 - im Zweifel weiter sprechen.
             logger.debug("Stimmpruefung fuer Unterbrechung fehlgeschlagen.", exc_info=True)
@@ -1396,22 +1398,15 @@ class VoicePipeline:
                     # anschlaegt. Beide beantworten dieselbe Frage - ist
                     # das da drin jemand anderes als ich selbst? - nur auf
                     # verschiedenen Wegen, und ein Ja von einer reicht.
+                    # Die gelernte Benutzerstimme wurde oben bereits geprueft.
+                    # Keine zweite MFCC-Berechnung im selben Hoerfenster.
                     if self._interrupt_on_speech and self._stimme.aktiv:
-                        urteil = self._stimme.pruefen(aktuell)
-                        # Fuer den ABBRUCH zaehlt nicht die (niedrige)
-                        # Akzeptanzschwelle, sondern eine eigene, HOHE:
-                        # sonst bricht das eigene Echo die Antwort ab.
-                        schwelle = getattr(self, "_barge_in_min_aehnlichkeit", 0.82)
-                        if urteil.geprueft and urteil.aehnlichkeit >= schwelle:
-                            logger.info(
-                                "Der Benutzer spricht deutlich dazwischen "
-                                "(Ähnlichkeit %.2f ≥ %.2f) – die Sprachausgabe "
-                                "wird beendet.",
-                                urteil.aehnlichkeit,
-                                schwelle,
-                            )
-                            self.interrupt()
-                            return
+                        logger.info(
+                            "Bestaetigte Benutzerstimme im Hoerfenster – "
+                            "Sprachausgabe wird beendet."
+                        )
+                        self.interrupt()
+                        return
                     # Mit Verfallszeit: Ein Fenster, das waehrend der
                     # vorigen Erkennung alt geworden ist, wird verworfen
                     # statt erkannt. Es beantwortet die Frage von
