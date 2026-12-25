@@ -687,6 +687,33 @@ def braucht_werkzeuge(text: str) -> bool:
     return betrifft_eigenes_umfeld(text)
 
 
+def will_dokument_erstellen(text: str) -> bool:
+    """Erkennt einen Dateierstellungsauftrag, nicht den Wunsch vorzulesen."""
+    knapp = " " + " ".join((text or "").lower().split()) + " "
+    if re.search(r"\\b(lies|lese|lies mir|vorles|vorlesen)\\b", knapp):
+        return False
+    dokument = any(w in knapp for w in (" dokument", " word", " .docx", " docx", " datei"))
+    aktion = any(w in knapp for w in (
+        "erstell", "schreib", "verfass", "mach", "generier", "speicher", "anleg"
+    ))
+    return dokument and aktion
+
+
+def dokument_titel_aus(text: str) -> str:
+    """Liest einen ausdrücklich genannten Titel aus dem Sprachauftrag."""
+    knapp = " ".join((text or "").strip().split())
+    match = re.search(
+        r"(?:mit\\s+dem\\s+titel|mit\\s+titel|namens|titel)\\s+(.+?)"
+        r"(?:\\s+(?:und|als|mit)\\s+(?:dem\\s+)?(?:inhalt|text|zusammenfassung)|[.!?]?$)",
+        knapp,
+        flags=re.IGNORECASE,
+    )
+    titel = match.group(1).strip(" \\t.,!?;:\"'") if match else ""
+    if not titel:
+        titel = "Neues Dokument"
+    return titel[:120]
+
+
 def will_pdf_erstellen(text: str) -> bool:
     """Ob der Benutzer jetzt eine PDF-Datei als Ergebnis verlangt."""
 
@@ -3057,6 +3084,11 @@ class Orchestrator:
         )
         mark_stage("model_context_ready")
 
+        # Bei einem Dokumentenauftrag darf der Entwurf nicht vorab
+        # gestreamt und vorgelesen werden. Erst nach dem Speichern folgt
+        # eine kurze Rueckmeldung mit dem Dateipfad.
+        dokument_auftrag = will_dokument_erstellen(text)
+
         strom: SpeechStream | None = None
         #: Ob wirklich etwas zu hören war – nicht bloss, ob Text an die
         #: Sprachausgabe gereicht wurde.
@@ -3071,7 +3103,7 @@ class Orchestrator:
         bild_geplant = False
 
         try:
-            if on_speech is not None:
+            if on_speech is not None and not dokument_auftrag:
 
                 async def _sprich(satz: str) -> bool:
                     nonlocal wirklich_gesprochen, bild_geplant
@@ -3275,6 +3307,62 @@ class Orchestrator:
                 fehlende_hinweise = [hinweis for hinweis in bildhinweise if hinweis not in answer_text]
                 if fehlende_hinweise:
                     answer_text += " " + " ".join(fehlende_hinweise)
+
+        # Dokumente werden deterministisch gespeichert, auch wenn das
+        # Sprachmodell den Werkzeugaufruf trotz eindeutiger Bitte auslaesst.
+        # Die Antwort wird danach auf den Speicherhinweis reduziert; der
+        # eigentliche Dokumenttext wird nicht vorgelesen.
+        if dokument_auftrag and tools_available:
+            word_laeufe = [
+                lauf for lauf in runs
+                if getattr(lauf, "tool", "") == "word_erstellen"
+            ]
+            word_erfolge = [
+                lauf for lauf in word_laeufe
+                if bool(getattr(getattr(lauf, "result", None), "ok", False))
+            ]
+            if not word_erfolge:
+                dokument_inhalt = _prosodie_entfernen(str(answer_text or "")).strip()
+                if len(dokument_inhalt) >= 20:
+                    lauf = await self._tool_engine.direkt_ausfuehren(
+                        "word_erstellen",
+                        {
+                            "titel": dokument_titel_aus(text),
+                            "inhalt": dokument_inhalt,
+                        },
+                        actor="dokument-auftrag",
+                    )
+                    runs.append(lauf)
+                    tool_runs = len(runs)
+                    werkzeugnamen = [
+                        str(getattr(r, "tool", "")) for r in runs
+                    ]
+                    if lauf.result.ok:
+                        word_erfolge = [lauf]
+                    else:
+                        logger.error(
+                            "Dokumentauftrag fehlgeschlagen: %s",
+                            lauf.result.error,
+                        )
+                        answer_text = (
+                            "Das Word-Dokument konnte nicht gespeichert werden: "
+                            + str(lauf.result.error or "Unbekannter Fehler.")
+                        )
+                else:
+                    answer_text = (
+                        "Ich habe noch keinen ausreichenden Dokumentinhalt erhalten "
+                        "und deshalb keine leere Datei gespeichert."
+                    )
+            if word_erfolge:
+                letzter_word_lauf = word_erfolge[-1]
+                answer_text = str(
+                    getattr(getattr(letzter_word_lauf, "result", None), "output", "")
+                    or "Das Word-Dokument wurde gespeichert."
+                )
+                logger.info(
+                    "Dokumentauftrag abgeschlossen; Word-Datei gespeichert. "
+                    "Der Dokumentinhalt wird nicht vorgelesen."
+                )
 
         # Was während des Denkens schon gesprochen wurde, darf nicht noch
         # einmal kommen. Nach einem Werkzeugaufruf steht meist eine ganz
