@@ -335,12 +335,35 @@ class Browsersteuerung:
                 titel = (await video_link.get_attribute("title")) or (await video_link.inner_text())
                 await video_link.click()
                 await self._seite.wait_for_url("**/watch**", timeout=12000)
-                try:
+                # YouTube startet nicht in jeder Browser-Konfiguration automatisch.
+                # Erst pruefen, ob das Video bereits laeuft; andernfalls den
+                # sichtbaren grossen Wiedergabeknopf mit einem echten Playwright-
+                # Klick betaetigen. Locator.is_visible() akzeptiert kein timeout.
+                video = self._seite.locator("video").first
+                await video.wait_for(state="visible", timeout=10000)
+                laeuft = await video.evaluate("(v) => !v.paused && v.readyState >= 2")
+                if not laeuft:
                     play = self._seite.locator("button.ytp-large-play-button")
-                    if await play.is_visible(timeout=2500):
-                        await play.click(timeout=3000)
-                except Exception:  # noqa: BLE001 - Autoplay kann bereits laufen oder blockiert sein.
-                    pass
+                    try:
+                        await play.wait_for(state="visible", timeout=8000)
+                        await play.click(timeout=5000)
+                    except Exception:
+                        # Fallback: HTML5-Play versuchen; eine Browser-Sperre
+                        # wird danach ausdruecklich als Fehler gemeldet.
+                        await video.evaluate("(v) => v.play()")
+                    try:
+                        await self._seite.wait_for_function(
+                            "() => { const v = document.querySelector('video'); "
+                            "return !!v && !v.paused && v.readyState >= 2; }",
+                            timeout=10000,
+                        )
+                    except Exception as error:
+                        raise BrowserNichtBereit(
+                            "Das YouTube-Video ist geoeffnet, aber der Browser "
+                            "hat die Wiedergabe blockiert. Bitte Cookie-/Altersdialoge "
+                            "bestaetigen oder einmal im Video auf Play klicken. "
+                            f"Details: {error}"
+                        ) from error
                 return {"titel": titel.strip(), "url": self._seite.url}
             except Exception as error:  # noqa: BLE001
                 raise BrowserNichtBereit(
