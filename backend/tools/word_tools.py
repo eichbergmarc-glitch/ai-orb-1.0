@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import re
 import zipfile
+import xml.etree.ElementTree as ET
 from datetime import datetime
 from pathlib import Path
 from typing import Any
@@ -212,6 +213,19 @@ class CreateWordTool(Tool):
                     f'<dc:title>{_xml_text(title)}</dc:title><dc:creator>AI-Orb</dc:creator>'
                     '</cp:coreProperties>'
                 ))
+            # DOCX vor dem endgueltigen Verschieben erneut oeffnen und den
+            # tatsaechlich gespeicherten Dokumenttext kontrollieren.
+            with zipfile.ZipFile(temporary, "r") as pruefung:
+                xml_inhalt = pruefung.read("word/document.xml")
+            wurzel = ET.fromstring(xml_inhalt)
+            gespeicherter_text = "".join(wurzel.itertext()).strip()
+            erwartete_mindestlaenge = min(80, max(20, int(len(content) * 0.5)))
+            if len(gespeicherter_text) < erwartete_mindestlaenge:
+                temporary.unlink(missing_ok=True)
+                return ToolResult.failure(
+                    "Die Word-Datei enthaelt nach dem Schreiben nicht den erwarteten Inhalt. "
+                    "Die Datei wurde deshalb nicht als erfolgreich gespeichert."
+                )
             temporary.replace(path)
         except OSError as error:
             return ToolResult.failure(f"Das Word-Dokument liess sich nicht speichern: {error}")
