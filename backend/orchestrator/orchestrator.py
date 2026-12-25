@@ -1743,6 +1743,55 @@ class Orchestrator:
             await self._publish("ai.response", result.to_dict())
             return result
 
+        # Ein ausdruecklicher YouTube-Wiedergabeauftrag wird deterministisch
+        # ausgefuehrt. Die Modellstrategie darf einen konkreten Abspielwunsch
+        # nicht als reine Gespraechsantwort behandeln.
+        youtube_wiedergabe = (
+            not interner_vorlesungsauftrag
+            and bool(re.search(r"\\byoutube\\b", text, re.IGNORECASE))
+            and bool(re.search(
+                r"\\b(spiel(?:e)?|abspiel(?:e|en)?|hoer(?:e|en)?|hör(?:e|en)?)\\b",
+                text, re.IGNORECASE,
+            ))
+        )
+        if (
+            youtube_wiedergabe
+            and self._tool_engine is not None
+            and self._tool_engine.enabled
+            and "youtube_musik" in self._tool_engine.registry.names()
+        ):
+            suchbegriff = re.sub(r"(?i)\\bsynapse\\b", " ", text)
+            suchbegriff = re.sub(
+                r"(?i)\\b(youtube|spiel(?:e)?|abspiel(?:e|en)?|hoer(?:e|en)?|hör(?:e|en)?|"
+                r"bitte|mir|von|auf|ab)\\b", " ", suchbegriff,
+            )
+            suchbegriff = " ".join(suchbegriff.split()).strip(" ,.!?-")
+            if not suchbegriff:
+                suchbegriff = "Musik"
+            run = await self._tool_engine.direkt_ausfuehren(
+                "youtube_musik", {"suchbegriff": suchbegriff},
+                actor="youtube_sprachbefehl",
+            )
+            response = run.result.output if run.result.ok else run.result.error
+            response = response or (
+                "Die YouTube-Wiedergabe wurde gestartet."
+                if run.result.ok else
+                "Die YouTube-Wiedergabe konnte nicht gestartet werden."
+            )
+            self.conversations.add_user_message(text)
+            self.conversations.add_assistant_message(response)
+            result = OrchestrationResult(
+                response=response,
+                intent="musik",
+                used_llm=False,
+                module="youtube_musik",
+                data={"werkzeug": "youtube_musik", "suchbegriff": suchbegriff,
+                      "ok": run.result.ok},
+                duration_seconds=time.perf_counter() - started,
+            )
+            await self._publish("ai.response", result.to_dict())
+            return result
+
         # Ein ausdruecklich genannter CMD-/PowerShell-Auftrag ist bereits
         # vollstaendig bestimmt. Das Modell soll weder den Befehl umschreiben
         # noch bloss behaupten, es habe ihn ausgefuehrt. Die Werkzeugmaschine
