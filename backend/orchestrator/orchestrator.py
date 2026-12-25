@@ -86,6 +86,31 @@ def _prosodie_entfernen(text: str) -> str:
         return text
 
 
+def _dokumenttext_bereinigen(text: str) -> str:
+    """Entfernt Gesprächsankündigungen aus dem eigentlichen Dokumentinhalt."""
+    bereinigt = _prosodie_entfernen(str(text or "")).strip()
+    zeilen = bereinigt.splitlines()
+    while zeilen and re.match(
+        r"^(ich erstelle jetzt|ich werde jetzt|ich werde das dokument|hier ist der inhalt:?|hier ist dein dokument:?|natürlich[,!])",
+        zeilen[0].strip(), re.IGNORECASE,
+    ):
+        zeilen.pop(0)
+    while zeilen and re.match(
+        r"^(ich werde das dokument|ich erstelle jetzt|das dokument wird jetzt)",
+        zeilen[-1].strip(), re.IGNORECASE,
+    ):
+        zeilen.pop()
+    return "\\n".join(zeilen).strip()
+
+
+def _dokument_mindestlaenge(auftrag: str) -> int:
+    """Buchzusammenfassungen brauchen mehr Substanz als kurze Notizen."""
+    text = str(auftrag or "").casefold()
+    if "zusammenfassung" in text and any(wort in text for wort in ("buch", "roman", "werk")):
+        return 1800
+    return 120
+
+
 
 _ORDINAL = {"ersten": 1, "erste": 1, "erstes": 1, "eins": 1, "zweiten": 2, "zweite": 2, "zwei": 2, "dritten": 3,
             "dritte": 3, "drei": 3, "vierten": 4, "vierte": 4, "vier": 4, "fuenften": 5, "fünften": 5, "fünfte": 5,
@@ -3326,13 +3351,14 @@ class Orchestrator:
 
             # Der bereits erzeugte Antworttext kann als Dokumentinhalt dienen,
             # sofern er wirklich Inhalt und nicht nur eine Speicherbestaetigung ist.
+            mindestlaenge = _dokument_mindestlaenge(text)
             dokument_inhalt = ""
             if word_erfolge:
-                dokument_inhalt = str(
+                dokument_inhalt = _dokumenttext_bereinigen(
                     (getattr(word_erfolge[-1], "arguments", {}) or {}).get("inhalt", "") or ""
-                ).strip()
-            if len(dokument_inhalt) < 120:
-                kandidat = _prosodie_entfernen(str(answer_text or "")).strip()
+                )
+            if len(dokument_inhalt) < mindestlaenge:
+                kandidat = _dokumenttext_bereinigen(answer_text)
                 bestaetigungs_text = any(
                     marker in kandidat.lower()
                     for marker in (
@@ -3341,13 +3367,13 @@ class Orchestrator:
                         "hier ist dein dokument", "ich habe das dokument",
                     )
                 )
-                if len(kandidat) >= 120 and not bestaetigungs_text:
+                if len(kandidat) >= mindestlaenge and not bestaetigungs_text:
                     dokument_inhalt = kandidat
 
             # Fehlt echter Inhalt, wird das Modell ausdruecklich mit dem
             # urspruenglichen Auftrag beauftragt, den Text zu verfassen.
             # Vorhandener Gespraechs-/Recherchekontext bleibt dabei erhalten.
-            if len(dokument_inhalt) < 120:
+            if len(dokument_inhalt) < mindestlaenge:
                 try:
                     from backend.orchestrator.providers.base_provider import ChatMessage
 
@@ -3358,7 +3384,12 @@ class Orchestrator:
                         + "\n\nSchreibe den angeforderten Inhalt selbst ausformuliert und "
                         "sachlich fundiert. Bei einer Zusammenfassung liefere eine echte "
                         "inhaltliche Zusammenfassung mit mehreren aussagekraeftigen "
-                        "Abschnitten, nicht nur eine Ankuendigung. Verwende vorhandene "
+                        "Abschnitten, nicht nur eine Ankuendigung. Bei einer Buchzusammenfassung "
+                        "muss der Text mindestens 1800 Zeichen umfassen und mehrere klar "
+                        "gegliederte Abschnitte enthalten. Gib keinerlei Vorrede, Ankuendigung, "
+                        "Arbeitskommentar oder Abschlussmeldung aus. Beginne direkt mit der "
+                        "ersten inhaltlichen Ueberschrift. Tabellen muessen als Markdown-Tabelle "
+                        "mit Kopfzeile und Trennzeile ausgegeben werden. Verwende vorhandene "
                         "Recherche- und Gespraechsinformationen. Erfinde keine Quellen, "
                         "Zitate, Seitenzahlen oder bibliografischen Angaben. Wenn keine "
                         "belastbaren Quellen vorliegen, kennzeichne das und erfinde kein "
@@ -3368,10 +3399,10 @@ class Orchestrator:
                     inhaltsantwort = await self._providers.chat(
                         list(messages) + [ChatMessage(role="user", content=inhaltsauftrag)]
                     )
-                    kandidat = _prosodie_entfernen(
-                        str(getattr(inhaltsantwort, "text", "") or "")
-                    ).strip()
-                    if len(kandidat) >= 120:
+                    kandidat = _dokumenttext_bereinigen(
+                        getattr(inhaltsantwort, "text", "") or ""
+                    )
+                    if len(kandidat) >= mindestlaenge:
                         dokument_inhalt = kandidat
                     else:
                         logger.error(
@@ -3383,7 +3414,7 @@ class Orchestrator:
 
             # Erst wenn substanzieller Inhalt vorliegt, speichern. Ein leerer
             # erfolgreicher Erstaufruf wird bei Bedarf durch diesen Inhalt ersetzt.
-            if len(dokument_inhalt) >= 120:
+            if len(dokument_inhalt) >= mindestlaenge:
                 letzter_word_lauf = word_erfolge[-1] if word_erfolge else None
                 if letzter_word_lauf is not None and str(
                     (getattr(letzter_word_lauf, "arguments", {}) or {}).get("inhalt", "") or ""
