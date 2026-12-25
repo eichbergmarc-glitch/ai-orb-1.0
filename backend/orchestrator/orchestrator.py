@@ -1748,9 +1748,9 @@ class Orchestrator:
         # nicht als reine Gespraechsantwort behandeln.
         youtube_wiedergabe = (
             not interner_vorlesungsauftrag
-            and bool(re.search(r"\\byoutube\\b", text, re.IGNORECASE))
+            and bool(re.search(r"\byoutube\b", text, re.IGNORECASE))
             and bool(re.search(
-                r"\\b(spiel(?:e)?|abspiel(?:e|en)?|hoer(?:e|en)?|hör(?:e|en)?)\\b",
+                r"\b(spiel(?:e)?|abspiel(?:e|en)?|hoer(?:e|en)?|hör(?:e|en)?)\b",
                 text, re.IGNORECASE,
             ))
         )
@@ -1760,10 +1760,10 @@ class Orchestrator:
             and self._tool_engine.enabled
             and "youtube_musik" in self._tool_engine.registry.names()
         ):
-            suchbegriff = re.sub(r"(?i)\\bsynapse\\b", " ", text)
+            suchbegriff = re.sub(r"(?i)\bsynapse\b", " ", text)
             suchbegriff = re.sub(
-                r"(?i)\\b(youtube|spiel(?:e)?|abspiel(?:e|en)?|hoer(?:e|en)?|hör(?:e|en)?|"
-                r"bitte|mir|von|auf|ab)\\b", " ", suchbegriff,
+                r"(?i)\b(youtube|spiel(?:e)?|abspiel(?:e|en)?|hoer(?:e|en)?|hör(?:e|en)?|
+                r"bitte|mir|von|auf|ab)\b", " ", suchbegriff,
             )
             suchbegriff = " ".join(suchbegriff.split()).strip(" ,.!?-")
             if not suchbegriff:
