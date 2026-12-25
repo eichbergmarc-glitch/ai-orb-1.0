@@ -15,7 +15,9 @@ REM    2. Chromium     - einen Browser, den Playwright fernsteuern kann
 REM                      (als Rueckfall, falls Google Chrome fehlt).
 REM ===========================================================================
 
-set "PROJEKT=%USERPROFILE%\AI-Orb"
+REM Immer dieselbe Projektkopie verwenden, aus der diese BAT gestartet wird.
+REM ORB-STARTEN.bat nutzt ebenfalls den Ordner dieser Datei als Projektwurzel.
+for %%I in ("%~dp0.") do set "PROJEKT=%%~fI"
 set "PY=%PROJEKT%\runtime\python\python.exe"
 
 echo.
