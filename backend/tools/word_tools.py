@@ -62,7 +62,7 @@ def _document_xml(title: str, content: str, sources: str = "") -> str:
             parts.append("<w:p/>")
             i += 1
             continue
-        if line.startswith("|") and i + 1 < len(lines) and re.match(r"^\\s*\\|?\\s*:?-{3,}", lines[i + 1]):
+        if line.startswith("|") and i + 1 < len(lines) and re.match(r"^\s*\|?\s*:?-{3,}", lines[i + 1]):
             rows = []
             while i < len(lines) and lines[i].strip().startswith("|"):
                 cells = [c.strip() for c in lines[i].strip().strip("|").split("|")]
@@ -72,7 +72,7 @@ def _document_xml(title: str, content: str, sources: str = "") -> str:
             if rows:
                 parts.append(_table_xml(rows))
             continue
-        heading = re.match(r"^(#{1,3})\\s+(.+)$", line)
+        heading = re.match(r"^(#{1,3})\s+(.+)$", line)
         if heading:
             h = heading.group(2).strip()
             in_references = h.casefold() in {"literaturverzeichnis", "references", "quellen"}
@@ -85,7 +85,7 @@ def _document_xml(title: str, content: str, sources: str = "") -> str:
         elif line.startswith(("- ", "* ", "• ")):
             parts.append(_paragraph(line[2:].strip(), bullet=True))
         else:
-            numbered = re.match(r"^\\d+[.)]\\s+(.+)$", line)
+            numbered = re.match(r"^\d+[.)]\s+(.+)$", line)
             parts.append(_paragraph(numbered.group(0) if numbered else line))
         i += 1
     if sources.strip():
