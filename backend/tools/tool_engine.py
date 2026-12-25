@@ -966,7 +966,8 @@ class ToolEngine:
         if any(w in knapp for w in ("datei", "dokument", "ordner", "verzeichnis", "word", ".docx")):
             dazu(
                 "dateien_suchen", "datei_lesen", "datei_schreiben",
-                "datei_verwalten", "wissen_aus_datei", "word_erstellen",
+                "datei_verwalten", "wissen_aus_datei",
+                "word_erstellen", "odt_erstellen", "pdf_erstellen",
             )
         # 23.11.2026: Stimme waehlen (maennlich/weiblich).
         if any(w in knapp for w in ("stimme", "männlich", "maennlich", "weiblich", "mann ", "frau ", "frauenstimme",
@@ -1184,6 +1185,13 @@ class ToolEngine:
         "vollstaendigen Inhalt und rufst danach 'pdf_erstellen' auf. Erst "
         "wenn das Werkzeug den gespeicherten Pfad bestaetigt, ist der "
         "Auftrag erledigt.\n\n"
+        "Verlangt der Benutzer ein allgemeines Dokument ohne Formatvorgabe, "
+        "erstelle standardmaessig eine editierbare Word-Datei und rufe "
+        "'word_erstellen' auf. Verlangt er ausdruecklich ODT/OpenDocument, "
+        "rufe 'odt_erstellen' auf; bei PDF rufe 'pdf_erstellen' auf. "
+        "Lies den Inhalt nicht nur vor und gib keine Anleitung zum manuellen "
+        "Kopieren. Erst der vom Werkzeug bestaetigte Dateipfad bedeutet, "
+        "dass der Auftrag erledigt ist.\n\n"
         "Verlangt der Benutzer ein Word-Dokument, eine DOCX-Datei oder "
         "sagt er 'als Word', erstellst du den vollstaendigen Inhalt und rufst "
         "danach 'word_erstellen' auf. Lies den Inhalt nicht nur vor und gib "
