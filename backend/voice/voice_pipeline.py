@@ -1263,6 +1263,27 @@ class VoicePipeline:
 
         return bool(getattr(getattr(self, "_vorlesung", None), "aktiv", False))
 
+    def _eigene_stimme_erkannt(self, pfad: Path) -> bool:
+        """Nur die gelernte Benutzerstimme darf eine laufende Ausgabe stoppen.
+
+        Ungepruefte Aufnahmen, Gaeste und fremde Stimmen gelten ausdruecklich
+        nicht als Unterbrechung. Das verhindert, dass VAD-Aktivitaet oder
+        Whisper-Verhoerer die Sprachausgabe abschneiden.
+        """
+
+        try:
+            if not self._stimme.aktiv:
+                return False
+            urteil = self._stimme.pruefen(pfad)
+            return bool(
+                urteil.geprueft
+                and urteil.akzeptiert
+                and urteil.wer == "benutzer"
+            )
+        except Exception:  # noqa: BLE001 - im Zweifel weiter sprechen.
+            logger.debug("Stimmpruefung fuer Unterbrechung fehlgeschlagen.", exc_info=True)
+            return False
+
     async def _check_stop_window(self, window: Path) -> None:
         """Prüft ein Hörfenster auf das Stop-Wort.
 
@@ -1333,6 +1354,12 @@ class VoicePipeline:
             while aktuell is not None:
                 try:
                     if not self._listening_for_stop or self._interrupted.is_set():
+                        return
+                    if not self._eigene_stimme_erkannt(aktuell):
+                        logger.debug(
+                            "Hoerfenster waehrend der Ausgabe verworfen: "
+                            "keine bestaetigte Benutzerstimme."
+                        )
                         return
 
                     # Spricht der Benutzer selbst, hört der Orb auf – ganz
@@ -1529,12 +1556,10 @@ class VoicePipeline:
         # während Whisper den Einwand noch liest.
         self._loop.call_soon_threadsafe(self._vorlesung_timer_abbrechen)
 
-        # Redet der Benutzer, während der Orb spricht, bricht die Wiedergabe
-        # sofort ab. Das geschieht hier und nicht in der Loop, damit es ohne
-        # Verzögerung greift.
-        if self._barge_in and self._player.is_playing:
-            self._player.stop()
-            logger.debug("Wiedergabe abgebrochen – der Benutzer spricht.")
+        # Nicht schon bei VAD-Aktivitaet stoppen: Sie sagt nichts darueber,
+        # WER gesprochen hat. Die Identitaetspruefung laeuft im Hoerfenster
+        # bzw. im asynchronen Verarbeitungspfad und laesst nur die gelernte
+        # Benutzerstimme als Unterbrechung gelten.
 
         asyncio.run_coroutine_threadsafe(self._handle_utterance(path, duration), self._loop)
 
@@ -1574,6 +1599,9 @@ class VoicePipeline:
             # Stop-Wort?" reicht das kleine Modell; ein Fenster, das
             # aelter als ein paar Sekunden ist, ist ohnehin kein Stop mehr.
             if self._listening_for_stop:
+                if not self._eigene_stimme_erkannt(path):
+                    logger.debug("Unterbrechung ueberhoert: keine bestaetigte Benutzerstimme.")
+                    return
                 erkenner = (
                     self._transcriber
                     if self._stop_transcriber.load_failed
