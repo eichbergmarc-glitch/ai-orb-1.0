@@ -3452,10 +3452,10 @@ class Orchestrator:
                     )
                 else:
                     answer_text = str(lauf.result.output)
-                logger.info(
-                    "Dokumentauftrag abgeschlossen; Word-Datei mit %d Zeichen Inhalt gespeichert.",
-                    len(dokument_inhalt),
-                )
+                    logger.info(
+                        "Dokumentauftrag abgeschlossen; Word-Datei mit %d Zeichen Inhalt gespeichert.",
+                        len(dokument_inhalt),
+                    )
             else:
                 answer_text = (
                     "Ich konnte den angeforderten Dokumentinhalt nicht zuverlässig erzeugen. "
