@@ -178,13 +178,29 @@ class Browsersteuerung:
 
     @property
     def laeuft(self) -> bool:
-        return self._seite is not None
+        """Meldet nur dann einen laufenden Browser, wenn die Seite offen ist."""
+        if self._seite is None:
+            return False
+        try:
+            return not self._seite.is_closed()
+        except Exception:  # noqa: BLE001
+            return False
 
     async def _sicherstellen(self) -> None:
-        """Startet den Browser beim ersten Gebrauch – und nur dann."""
+        """Startet den Browser bei Bedarf und ersetzt beendete Sitzungen."""
 
         if self._seite is not None:
-            return
+            try:
+                if not self._seite.is_closed():
+                    return
+            except Exception:  # noqa: BLE001
+                pass
+
+            # Ein Browserfenster kann vom Benutzer oder vom Browser selbst
+            # geschlossen werden, waehrend die Python-Referenz bestehen bleibt.
+            # Alte Playwright-Objekte duerfen dann nicht weiterverwendet werden.
+            logger.warning("Die gespeicherte Browser-Seite ist geschlossen. Browser wird neu gestartet.")
+            await self._aufraeumen()
 
         try:
             from playwright.async_api import async_playwright
