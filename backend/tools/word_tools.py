@@ -36,6 +36,7 @@ def _paragraph(text: str, style: str = "", *, bullet: bool = False) -> str:
 
 def _document_xml(title: str, content: str, sources: str = "") -> str:
     parts = [_paragraph(title, "Title")]
+    in_references = False
     for raw in content.splitlines():
         line = raw.strip()
         if not line:
@@ -43,7 +44,16 @@ def _document_xml(title: str, content: str, sources: str = "") -> str:
             continue
         heading = re.match(r"^(#{1,3})\s+(.+)$", line)
         if heading:
-            parts.append(_paragraph(heading.group(2), f"Heading{len(heading.group(1))}"))
+            heading_text = heading.group(2).strip()
+            in_references = heading_text.casefold() in {"literaturverzeichnis", "references", "quellen"}
+            parts.append(_paragraph(heading_text, f"Heading{len(heading.group(1))}"))
+            continue
+        if line.casefold() in {"literaturverzeichnis", "references", "quellen"}:
+            in_references = True
+            parts.append(_paragraph("Literaturverzeichnis", "Heading1"))
+            continue
+        if in_references:
+            parts.append(_paragraph(line, "Reference"))
             continue
         if line.startswith(("- ", "* ", "• ")):
             parts.append(_paragraph(line[2:].strip(), bullet=True))
@@ -54,20 +64,21 @@ def _document_xml(title: str, content: str, sources: str = "") -> str:
             continue
         parts.append(_paragraph(line))
     if sources.strip():
-        parts.append(_paragraph("Quellen", "Heading1"))
+        parts.append(_paragraph("Literaturverzeichnis", "Heading1"))
         for source in sources.splitlines():
             if source.strip():
-                parts.append(_paragraph(source.strip(), bullet=True))
+                parts.append(_paragraph(source.strip(), "Reference"))
     return (
         '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
-        '<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">'
+        '<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">'
         '<w:body>' + "".join(parts) +
-        '<w:sectPr><w:pgSz w:w="11906" w:h="16838"/>'
+        '<w:sectPr><w:pgSz w:w="12240" w:h="15840"/>'
         '<w:pgMar w:top="1440" w:right="1440" w:bottom="1440" w:left="1440" '
-        'w:header="708" w:footer="708" w:gutter="0"/></w:sectPr>'
+        'w:header="708" w:footer="708" w:gutter="0"/>'
+        '<w:headerReference w:type="default" r:id="rId2"/>'
+        '</w:sectPr>'
         '</w:body></w:document>'
     )
-
 
 _CONTENT_TYPES = '''<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">
@@ -75,6 +86,7 @@ _CONTENT_TYPES = '''<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <Default Extension="xml" ContentType="application/xml"/>
 <Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/>
 <Override PartName="/word/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.styles+xml"/>
+<Override PartName="/word/header1.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.header+xml"/>
 <Override PartName="/docProps/core.xml" ContentType="application/vnd.openxmlformats-package.core-properties+xml"/>
 </Types>'''
 
@@ -87,15 +99,18 @@ _RELS = '''<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 _DOC_RELS = '''<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">
 <Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/>
+<Relationship Id="rId2" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/header" Target="header1.xml"/>
 </Relationships>'''
 
 _STYLES = '''<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <w:styles xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">
-<w:style w:type="paragraph" w:default="1" w:styleId="Normal"><w:name w:val="Normal"/><w:rPr><w:sz w:val="22"/></w:rPr><w:pPr><w:spacing w:after="120" w:line="276" w:lineRule="auto"/></w:pPr></w:style>
-<w:style w:type="paragraph" w:styleId="Title"><w:name w:val="Title"/><w:basedOn w:val="Normal"/><w:rPr><w:b/><w:sz w:val="36"/></w:rPr><w:pPr><w:spacing w:after="360"/></w:pPr></w:style>
-<w:style w:type="paragraph" w:styleId="Heading1"><w:name w:val="heading 1"/><w:basedOn w:val="Normal"/><w:rPr><w:b/><w:sz w:val="30"/></w:rPr><w:pPr><w:keepNext/><w:spacing w:before="300" w:after="120"/></w:pPr></w:style>
-<w:style w:type="paragraph" w:styleId="Heading2"><w:name w:val="heading 2"/><w:basedOn w:val="Normal"/><w:rPr><w:b/><w:sz w:val="26"/></w:rPr><w:pPr><w:keepNext/><w:spacing w:before="240" w:after="100"/></w:pPr></w:style>
-<w:style w:type="paragraph" w:styleId="Heading3"><w:name w:val="heading 3"/><w:basedOn w:val="Normal"/><w:rPr><w:b/><w:sz w:val="24"/></w:rPr><w:pPr><w:keepNext/></w:pPr></w:style>
+<w:docDefaults><w:rPrDefault><w:rPr><w:rFonts w:ascii="Times New Roman" w:hAnsi="Times New Roman" w:eastAsia="Times New Roman" w:cs="Times New Roman"/><w:sz w:val="24"/><w:szCs w:val="24"/></w:rPr></w:rPrDefault><w:pPrDefault><w:pPr><w:spacing w:after="0" w:line="480" w:lineRule="auto"/><w:jc w:val="left"/></w:pPr></w:pPrDefault></w:docDefaults>
+<w:style w:type="paragraph" w:default="1" w:styleId="Normal"><w:name w:val="Normal"/><w:rPr><w:rFonts w:ascii="Times New Roman" w:hAnsi="Times New Roman"/><w:sz w:val="24"/></w:rPr><w:pPr><w:spacing w:after="0" w:line="480" w:lineRule="auto"/><w:ind w:firstLine="720"/><w:jc w:val="left"/></w:pPr></w:style>
+<w:style w:type="paragraph" w:styleId="Title"><w:name w:val="Title"/><w:basedOn w:val="Normal"/><w:rPr><w:rFonts w:ascii="Times New Roman" w:hAnsi="Times New Roman"/><w:b/><w:sz w:val="24"/></w:rPr><w:pPr><w:jc w:val="center"/><w:spacing w:after="0" w:line="480" w:lineRule="auto"/><w:ind w:firstLine="0"/></w:pPr></w:style>
+<w:style w:type="paragraph" w:styleId="Heading1"><w:name w:val="heading 1"/><w:basedOn w:val="Normal"/><w:rPr><w:rFonts w:ascii="Times New Roman" w:hAnsi="Times New Roman"/><w:b/><w:sz w:val="24"/></w:rPr><w:pPr><w:jc w:val="center"/><w:keepNext/><w:spacing w:before="0" w:after="0" w:line="480" w:lineRule="auto"/><w:ind w:firstLine="0"/></w:pPr></w:style>
+<w:style w:type="paragraph" w:styleId="Heading2"><w:name w:val="heading 2"/><w:basedOn w:val="Normal"/><w:rPr><w:rFonts w:ascii="Times New Roman" w:hAnsi="Times New Roman"/><w:b/><w:sz w:val="24"/></w:rPr><w:pPr><w:jc w:val="left"/><w:keepNext/><w:spacing w:before="0" w:after="0" w:line="480" w:lineRule="auto"/><w:ind w:firstLine="0"/></w:pPr></w:style>
+<w:style w:type="paragraph" w:styleId="Heading3"><w:name w:val="heading 3"/><w:basedOn w:val="Normal"/><w:rPr><w:rFonts w:ascii="Times New Roman" w:hAnsi="Times New Roman"/><w:b/><w:i/><w:sz w:val="24"/></w:rPr><w:pPr><w:jc w:val="left"/><w:keepNext/><w:spacing w:before="0" w:after="0" w:line="480" w:lineRule="auto"/><w:ind w:firstLine="0"/></w:pPr></w:style>
+<w:style w:type="paragraph" w:styleId="Reference"><w:name w:val="Reference"/><w:basedOn w:val="Normal"/><w:rPr><w:rFonts w:ascii="Times New Roman" w:hAnsi="Times New Roman"/><w:sz w:val="24"/></w:rPr><w:pPr><w:spacing w:after="0" w:line="480" w:lineRule="auto"/><w:ind w:left="720" w:hanging="720"/></w:pPr></w:style>
 </w:styles>'''
 
 
@@ -107,7 +122,7 @@ class CreateWordTool(Tool):
         "Erstellt eine echte, editierbare Word-Datei (.docx) aus Titel und "
         "vollstaendigem Inhalt. Benutze dieses Werkzeug immer, wenn der "
         "Benutzer ein Word-Dokument, DOCX oder 'als Word' verlangt. "
-        "Markdown-Ueberschriften und Listen werden formatiert. Ohne Zielpfad "
+        "Wissenschaftliche Dokumente werden standardmaessig im APA-7-Grundlayout formatiert. Ohne Zielpfad "
         "wird unter Dokumente/AI-Orb gespeichert."
     )
     permission = "write_files"
@@ -158,6 +173,13 @@ class CreateWordTool(Tool):
                 docx.writestr("_rels/.rels", _RELS)
                 docx.writestr("word/_rels/document.xml.rels", _DOC_RELS)
                 docx.writestr("word/styles.xml", _STYLES)
+                docx.writestr("word/header1.xml", (
+                    '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
+                    '<w:hdr xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">'
+                    '<w:p><w:pPr><w:jc w:val="right"/></w:pPr><w:r><w:fldChar w:fldCharType="begin"/></w:r>'
+                    '<w:r><w:instrText xml:space="preserve"> PAGE </w:instrText></w:r>'
+                    '<w:r><w:fldChar w:fldCharType="end"/></w:r></w:p></w:hdr>'
+                ))
                 docx.writestr("word/document.xml", _document_xml(title, content, sources))
                 docx.writestr("docProps/core.xml", (
                     '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
