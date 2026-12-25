@@ -1762,8 +1762,8 @@ class Orchestrator:
         ):
             suchbegriff = re.sub(r"(?i)\bsynapse\b", " ", text)
             suchbegriff = re.sub(
-                r"(?i)\b(youtube|spiel(?:e)?|abspiel(?:e|en)?|hoer(?:e|en)?|hör(?:e|en)?|
-                r"bitte|mir|von|auf|ab)\b", " ", suchbegriff,
+                r"(?i)\b(youtube|spiele?|abspielen|hoeren?|bitte|mir|von|auf|ab)\b",
+                " ", suchbegriff,
             )
             suchbegriff = " ".join(suchbegriff.split()).strip(" ,.!?-")
             if not suchbegriff:
