@@ -34,52 +34,66 @@ def _paragraph(text: str, style: str = "", *, bullet: bool = False) -> str:
     return f"<w:p>{ppr}{content}</w:p>"
 
 
+def _table_xml(rows: list[list[str]]) -> str:
+    """Markdown-Tabelle als echte Word-Tabelle."""
+    if not rows:
+        return ""
+    borders = '<w:tblBorders><w:top w:val="single" w:sz="6" w:color="808080"/><w:left w:val="single" w:sz="6" w:color="808080"/><w:bottom w:val="single" w:sz="6" w:color="808080"/><w:right w:val="single" w:sz="6" w:color="808080"/><w:insideH w:val="single" w:sz="4" w:color="B0B0B0"/><w:insideV w:val="single" w:sz="4" w:color="B0B0B0"/></w:tblBorders>'
+    out = ['<w:tbl><w:tblPr><w:tblW w:w="0" w:type="auto"/>' + borders + '</w:tblPr>']
+    for ri, row in enumerate(rows):
+        out.append("<w:tr>")
+        for cell in row:
+            shade = '<w:shd w:fill="D9EAF7"/>' if ri == 0 else ""
+            bold = '<w:rPr><w:b/></w:rPr>' if ri == 0 else ""
+            out.append('<w:tc><w:tcPr><w:tcW w:w="4500" w:type="dxa"/>' + shade + '</w:tcPr><w:p><w:r>' + bold + '<w:t xml:space="preserve">' + _xml_text(cell) + '</w:t></w:r></w:p></w:tc>')
+        out.append("</w:tr>")
+    out.append("</w:tbl>")
+    return "".join(out)
+
+
 def _document_xml(title: str, content: str, sources: str = "") -> str:
     parts = [_paragraph(title, "Title")]
     in_references = False
-    for raw in content.splitlines():
-        line = raw.strip()
+    lines = content.splitlines()
+    i = 0
+    while i < len(lines):
+        line = lines[i].strip()
         if not line:
             parts.append("<w:p/>")
+            i += 1
             continue
-        heading = re.match(r"^(#{1,3})\s+(.+)$", line)
+        if line.startswith("|") and i + 1 < len(lines) and re.match(r"^\\s*\\|?\\s*:?-{3,}", lines[i + 1]):
+            rows = []
+            while i < len(lines) and lines[i].strip().startswith("|"):
+                cells = [c.strip() for c in lines[i].strip().strip("|").split("|")]
+                if not all(re.fullmatch(r":?-{3,}:?", c.replace(" ", "")) for c in cells):
+                    rows.append(cells)
+                i += 1
+            if rows:
+                parts.append(_table_xml(rows))
+            continue
+        heading = re.match(r"^(#{1,3})\\s+(.+)$", line)
         if heading:
-            heading_text = heading.group(2).strip()
-            in_references = heading_text.casefold() in {"literaturverzeichnis", "references", "quellen"}
-            parts.append(_paragraph(heading_text, f"Heading{len(heading.group(1))}"))
-            continue
-        if line.casefold() in {"literaturverzeichnis", "references", "quellen"}:
+            h = heading.group(2).strip()
+            in_references = h.casefold() in {"literaturverzeichnis", "references", "quellen"}
+            parts.append(_paragraph(h, f"Heading{len(heading.group(1))}"))
+        elif line.casefold() in {"literaturverzeichnis", "references", "quellen"}:
             in_references = True
             parts.append(_paragraph("Literaturverzeichnis", "Heading1"))
-            continue
-        if in_references:
+        elif in_references:
             parts.append(_paragraph(line, "Reference"))
-            continue
-        if line.startswith(("- ", "* ", "• ")):
+        elif line.startswith(("- ", "* ", "• ")):
             parts.append(_paragraph(line[2:].strip(), bullet=True))
-            continue
-        numbered = re.match(r"^\d+[.)]\s+(.+)$", line)
-        if numbered:
-            parts.append(_paragraph(numbered.group(0)))
-            continue
-        parts.append(_paragraph(line))
+        else:
+            numbered = re.match(r"^\\d+[.)]\\s+(.+)$", line)
+            parts.append(_paragraph(numbered.group(0) if numbered else line))
+        i += 1
     if sources.strip():
         parts.append(_paragraph("Literaturverzeichnis", "Heading1"))
         for source in sources.splitlines():
             if source.strip():
                 parts.append(_paragraph(source.strip(), "Reference"))
     return (
-        '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
-        '<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">'
-        '<w:body>' + "".join(parts) +
-        '<w:sectPr><w:pgSz w:w="12240" w:h="15840"/>'
-        '<w:pgMar w:top="1440" w:right="1440" w:bottom="1440" w:left="1440" '
-        'w:header="708" w:footer="708" w:gutter="0"/>'
-        '<w:headerReference w:type="default" r:id="rId2"/>'
-        '</w:sectPr>'
-        '</w:body></w:document>'
-    )
-
 _CONTENT_TYPES = '''<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">
 <Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>
