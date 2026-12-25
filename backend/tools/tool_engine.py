@@ -277,6 +277,13 @@ def _ausdruecklich_verlangtes_werkzeug(
             )
         ):
             return "pdf_erstellen"
+        if (
+            any(marker in knapp for marker in ("word", ".docx", "docx-datei", "word-datei"))
+            and any(marker in knapp for marker in (
+                "erstell", "schreib", "mach", "generier", "speicher", "exportier", "anleg"
+            ))
+        ):
+            return "word_erstellen"
         if any(marker in knapp for marker in ("such", "recherchier", "schau nach")):
             return "internet_suchen"
         if not any(wort in knapp for wort in ("benutz", "nutz", "verwende", "werkzeug")):
@@ -956,10 +963,10 @@ class ToolEngine:
             )
         if any(w in knapp for w in ("bildschirm", "screenshot", "printscreen", "monitor")):
             dazu("bildschirm_ansehen", "bildschirm_lesen", "screenshot_erstellen")
-        if any(w in knapp for w in ("datei", "dokument", "ordner", "verzeichnis")):
+        if any(w in knapp for w in ("datei", "dokument", "ordner", "verzeichnis", "word", ".docx")):
             dazu(
                 "dateien_suchen", "datei_lesen", "datei_schreiben",
-                "datei_verwalten", "wissen_aus_datei",
+                "datei_verwalten", "wissen_aus_datei", "word_erstellen",
             )
         # 23.11.2026: Stimme waehlen (maennlich/weiblich).
         if any(w in knapp for w in ("stimme", "männlich", "maennlich", "weiblich", "mann ", "frau ", "frauenstimme",
@@ -1176,6 +1183,11 @@ class ToolEngine:
         "vollstaendigen Inhalt und rufst danach 'pdf_erstellen' auf. Erst "
         "wenn das Werkzeug den gespeicherten Pfad bestaetigt, ist der "
         "Auftrag erledigt.\n\n"
+        "Verlangt der Benutzer ein Word-Dokument, eine DOCX-Datei oder "
+        "sagt er 'als Word', erstellst du den vollstaendigen Inhalt und rufst "
+        "danach 'word_erstellen' auf. Lies den Inhalt nicht nur vor und gib "
+        "keine Anleitung zum manuellen Kopieren. Erst der vom Werkzeug "
+        "bestaetigte Dateipfad bedeutet, dass der Auftrag erledigt ist.\n\n"
         "Du hast Zugang zum Netz. Sage nie, du koenntest nicht ins Internet "
         "oder habest keinen Zugriff auf ein Werkzeug - du hast ihn. Geht "
         "etwas schief, meldet dir das Werkzeug selbst, woran es lag.\n\n"
