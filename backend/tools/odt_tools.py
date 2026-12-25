@@ -54,6 +54,7 @@ def _content_xml(title: str, content: str, sources: str = "") -> str:
         '<office:document-content xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0" '
         'xmlns:text="urn:oasis:names:tc:opendocument:xmlns:text:1.0" '
         'xmlns:style="urn:oasis:names:tc:opendocument:xmlns:style:1.0" '
+        'xmlns:fo="urn:oasis:names:tc:opendocument:xmlns:xsl-fo-compatible:1.0" '
         'office:version="1.2"><office:automatic-styles>'
         '<style:style style:name="Title" style:family="paragraph">'
         '<style:text-properties fo:font-size="18pt" fo:font-weight="bold"/>'
