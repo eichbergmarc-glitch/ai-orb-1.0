@@ -285,3 +285,31 @@ def test_specialist_agents_have_fallback_routes():
 
     for name in ("news", "document", "visualization"):
         assert _FALLBACKS[name]
+
+
+
+async def test_vision_agent_calls_connected_engine():
+    from types import SimpleNamespace
+    from backend.agents.standard_agents import VisionAgent
+
+    class _Vision:
+        enabled = True
+
+        async def read_screen(self, **kwargs):
+            return SimpleNamespace(
+                ok=True, answer="Erkannter Bildschirmtext", error="",
+                to_dict=lambda: {"ok": True, "text": "Erkannter Bildschirmtext"},
+            )
+
+    agent = VisionAgent(_Vision())
+    result = await agent.run(AgentTask(text="Lies den Bildschirm"))
+    assert result.success is True
+    assert result.response == "Erkannter Bildschirmtext"
+
+
+def test_cognitive_orchestrator_routes_screen_reading_to_vision():
+    from backend.cognitive.orchestrator import CognitiveOrchestrator
+
+    router = CognitiveOrchestrator(classifier=None)
+    result = router.distribute("Lies den Text auf dem Bildschirm")
+    assert result.engines == ["vision"]
