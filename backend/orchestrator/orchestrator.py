@@ -3921,7 +3921,25 @@ class Orchestrator:
         except Exception:  # noqa: BLE001
             logger.exception("Der Fluss ist gescheitert; die Antwort kommt am Stück.")
             if not stuecke:
-                return await self._providers.chat(messages), SpeechStream()
+                # Manche Provider (insbesondere lokale LM-Studio-Routen)
+                # liefern keine Streaming-Antwort. Der bisherige Rueckfall
+                # holte dann zwar den vollstaendigen Text, gab ihn aber
+                # NICHT an on_speech weiter: Die Antwort stand im Chat,
+                # waehrend Synapse bei einer Vorlesung stumm blieb.
+                # Deshalb auch den Rueckfalltext durch denselben Satzstrom
+                # schicken und jeden fertigen Satz unmittelbar sprechen.
+                response = await self._providers.chat(messages)
+                fallback_strom = SpeechStream()
+                for satz in fallback_strom.feed(response.text):
+                    await on_speech(satz)
+                for satz in fallback_strom.finish():
+                    await on_speech(satz)
+                return response, fallback_strom
+
+            # Wenn der Provider erst nach einigen Stuecken abbricht, darf
+            # auch der bereits gepufferte letzte Satz nicht verloren gehen.
+            for satz in strom.finish():
+                await on_speech(satz)
 
         return (
             ProviderResponse(
