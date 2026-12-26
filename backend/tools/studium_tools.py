@@ -456,6 +456,30 @@ class FolienZeigen(Tool):
                 animation="zeitstrahl",
             ))
 
+        if bool(arguments.get("_selftest", False)):
+            # Interner Funktionstest: echte Folien-Datei schreiben und pruefen,
+            # aber weder Browser/Fenster oeffnen noch Lernstand veraendern.
+            import tempfile
+            from backend.utils.paths import get_data_dir
+
+            with tempfile.TemporaryDirectory(
+                prefix="synapse-praesentationstest-",
+                dir=str(get_data_dir()),
+            ) as folder:
+                test_pfad = Path(folder) / "animationstest.html"
+                p.speichern(test_pfad)
+                html_test = test_pfad.read_text(encoding="utf-8")
+                if "wissenschafts-animation" not in html_test or "auftauchen" not in html_test:
+                    return ToolResult.failure(
+                        "Die Präsentation wurde gespeichert, enthält aber keine funktionsfähige Zeitachsenanimation."
+                    )
+            return ToolResult.success(
+                "Präsentationswerkzeug hat eine animierte Zeitachsenfolie erzeugt.",
+                folien=len(p.folien),
+                animation="zeitstrahl",
+                selftest=True,
+            )
+
         ziel = _speicherort(titel)
         p.speichern(ziel)
         geoeffnet = _oeffnen(ziel)
