@@ -354,7 +354,10 @@ class FolienZeigen(Tool):
         "eine Tabelle, ein Paradigma, einen Zeitverlauf, ein Bild des "
         "Gegenstands. Ein Gedankengang oder eine Begründung gehört NICHT auf "
         "eine Folie - dort erklärst du im Gespräch. Auf die Folie kommt nur, "
-        "was man sehen muss, nie das, was du ohnehin sagst."
+        "was man sehen muss, nie das, was du ohnehin sagst. Bilder werden nur "
+        "gesucht, wenn ein konkretes 'bild'-Motiv angegeben ist; ohne dieses "
+        "Feld bleibt die Folie bewusst ohne Bild. Allgemeine Folientitel sind "
+        "keine Bildsuchbegriffe."
     )
     parameters = (
         ToolParameter("titel", "string", "Überschrift der Präsentation."),
@@ -362,10 +365,11 @@ class FolienZeigen(Tool):
             "folien", "array",
             "Die Folien, je eine als Objekt mit 'titel' und 'punkte' (Liste "
             "kurzer Stichworte, keine Sätze). Zusätzlich möglich: 'bild' "
-            "(Suchbegriff für ein Bild aus dem Netz), 'zitat', 'quelle' und "
+            "(konkretes Motiv für ein Bild aus dem Netz), 'zitat', 'quelle' und "
             "'animation'. Für animation sind nur 'zeitstrahl' (historische/zeitliche "
             "Abläufe) und 'doppelspalt' (Doppelspaltexperiment) zulässig. "
-            "Fehlt 'bild', sucht der Orb aus der Folientitel ein passendes Bild. "
+            "Ohne ein konkretes 'bild'-Motiv wird kein Bild gesucht. Allgemeine "
+            "Folientitel dürfen nicht als Bildsuchbegriff verwendet werden. "
             "Drei bis acht Folien sind genug.",
         ),
         ToolParameter("thema", "string",
