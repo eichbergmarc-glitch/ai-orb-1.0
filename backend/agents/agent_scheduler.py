@@ -26,6 +26,9 @@ logger = get_logger(__name__)
 _FALLBACKS: dict[str, tuple[str, ...]] = {
     "history": ("research", "conversation"),
     "research": ("conversation",),
+    "news": ("research", "conversation"),
+    "document": ("research", "conversation"),
+    "visualization": ("history", "research", "conversation"),
     "coding": ("reasoning", "conversation"),
     "reasoning": ("conversation",),
     "vision": (),
