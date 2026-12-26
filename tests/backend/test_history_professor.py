@@ -307,7 +307,7 @@ class _FakeProvider:
     def __init__(self) -> None:
         self.prompts: list[str] = []
 
-    async def chat(self, messages):
+    async def chat(self, messages, **kwargs):
         self.prompts.append(messages[0].content)
 
         class _Antwort:
