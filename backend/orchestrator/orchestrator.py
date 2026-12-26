@@ -2358,6 +2358,15 @@ class Orchestrator:
         """Beantwortet eine Anfrage mit Hilfe eines Sprachmodells."""
 
         vorlesungssegment = ist_vorlesungssegment(text)
+        dokument_agent_inhalt = ""
+        if extra_context:
+            dokument_match = re.search(
+                r"(?s)\\[AI-ORB-DOKUMENT-INHALT-BEGIN\\]\\s*(.*?)\\s*"
+                r"\\[AI-ORB-DOKUMENT-INHALT-END\\]",
+                str(extra_context),
+            )
+            if dokument_match:
+                dokument_agent_inhalt = _dokumenttext_bereinigen(dokument_match.group(1))
         # Der vollstaendige Abschnittsauftrag gehoert in den temporaeren
         # Kontext, nicht 24-mal in den dauerhaften Gespraechsverlauf. Dort
         # reicht die semantische Benutzerhandlung. Das haelt Folgeabschnitte
@@ -3391,7 +3400,12 @@ class Orchestrator:
             # sofern er wirklich Inhalt und nicht nur eine Speicherbestaetigung ist.
             mindestlaenge = _dokument_mindestlaenge(text)
             dokument_inhalt = ""
-            if word_erfolge:
+            if len(dokument_agent_inhalt) >= mindestlaenge:
+                # Das Ergebnis des spezialisierten Dokumenten-Agenten ist die
+                # maßgebliche Quelle. Es bleibt erhalten, selbst wenn der
+                # allgemeine Modellkontext zuvor gekürzt werden musste.
+                dokument_inhalt = dokument_agent_inhalt
+            elif word_erfolge:
                 dokument_inhalt = _dokumenttext_bereinigen(
                     (getattr(word_erfolge[-1], "arguments", {}) or {}).get("inhalt", "") or ""
                 )
@@ -3458,7 +3472,11 @@ class Orchestrator:
             # Erst wenn substanzieller Inhalt vorliegt, speichern. Ein leerer
             # erfolgreicher Erstaufruf wird bei Bedarf durch diesen Inhalt ersetzt.
             if len(dokument_inhalt) >= mindestlaenge:
-                letzter_word_lauf = word_erfolge[-1] if word_erfolge else None
+                letzter_word_lauf = (
+                    word_erfolge[-1] if word_erfolge
+                    else word_laeufe[-1] if word_laeufe
+                    else None
+                )
                 ziel_titel = dokument_titel_aus(text)
                 letzter_titel = str(
                     (getattr(letzter_word_lauf, "arguments", {}) or {}).get("titel", "") or ""
