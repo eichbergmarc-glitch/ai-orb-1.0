@@ -44,6 +44,8 @@ def _vorlesungsthema(text: str) -> str:
     )
     if marker:
         thema = marker.group(1).strip()
+        if ":" in thema:
+            thema = thema.split(":", 1)[1].strip()
     else:
         match = re.search(
             r"(?i)\b(?:vorlesung|vortrag|seminar)\b.{0,120}?"
