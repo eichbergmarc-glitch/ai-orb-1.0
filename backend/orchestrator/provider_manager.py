@@ -862,7 +862,10 @@ class ProviderManager:
             # automatisch kostenlos. Nur Loopback-Modelle gelten ohne
             # ausdrückliche free_tier-Freigabe als kostenfrei.
             base_url = str(settings.get("base_url", "") or "").strip()
-            host = urlsplit(base_url).hostname if base_url else ""
+            try:
+                host = urlsplit(base_url).hostname if base_url else ""
+            except ValueError:
+                return False
             if not host or host.lower() in {"localhost", "127.0.0.1", "::1"}:
                 return True
             return bool(settings.get("free_tier", False))
