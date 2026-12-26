@@ -108,6 +108,12 @@ class AgentRegistry:
             ):
                 if probe.get(key) is not None:
                     report[key] = probe[key]
+            preferred = str(getattr(agent, "bevorzugtes_modell", "") or "").strip()
+            local = str(getattr(agent, "lokales_modell", "") or "").strip()
+            if preferred:
+                report["preferred_provider"] = preferred
+            if local:
+                report["local_provider"] = local
             if passed:
                 with self._lock:
                     self._tested.add(name)
