@@ -264,6 +264,35 @@ class CognitiveCore:
             await self._publish("cognitive.response", response.to_dict())
             return response
 
+        # Ein ausdruecklicher Lernlauf ist Forschung, keine Vorlesung.
+        # Diesen klaren Auftrag deterministisch ausfuehren statt ihn dem
+        # Sprachmodell als optionalen Werkzeugaufruf zu ueberlassen.
+        lernlauf = re.search(
+            r"\\b(?:lern(?:-?lauf)|forschungs(?:-?lauf))\\s+"
+            r"(?:starten|starte|beginnen|beginne|ausfuehren|ausführen)\\b"
+            r"(?:\\s+(?:zu|ueber|über|zum thema)\\s+(.+?))?\\s*[.!?]*$",
+            text,
+            re.IGNORECASE,
+        )
+        if lernlauf:
+            from backend.tools.forschung_tools import ForschungslaufStartenTool
+
+            tool_result = await ForschungslaufStartenTool().execute(
+                {"thema": (lernlauf.group(1) or "").strip()}
+            )
+            response = CognitiveResponse(
+                response=tool_result.message,
+                intent="research",
+                used_llm=False,
+                engines=["research"],
+                duration_seconds=time.perf_counter() - started,
+            )
+            self.working_memory.append(
+                "conversation", {"role": "assistant", "text": response.response}
+            )
+            await self._publish("cognitive.response", response.to_dict())
+            return response
+
         project_id = self.projects.active_id()
         if project_id:
             active_project = self.project_engine.active_project() or {}
