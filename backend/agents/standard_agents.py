@@ -169,11 +169,13 @@ class ResearchAgent(LlmAgent):
         else:
             lehrthema = re.search(
                 r"(?i)\b(?:vorlesung|vortrag|seminar)\b.{0,100}?"
-                r"\b(?:über|ueber|zu|zum|zur)\s+(.+)",
+                r"\b(?:über|ueber|zu|zum|zur)\s+"
+                r"(?:(?:das|die|der)\s+)?(?:thema\s+)?(.+)",
                 query,
             )
             if lehrthema:
                 query = re.split(r"[.!?;]", lehrthema.group(1), maxsplit=1)[0].strip()
+                query = re.sub(r"^(?:das|die|der|den|dem)\s+", "", query, flags=re.IGNORECASE)
 
         jobs = await asyncio.gather(
             asyncio.to_thread(openalex_suchen, query, limit=5),
