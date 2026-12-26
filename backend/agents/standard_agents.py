@@ -386,14 +386,24 @@ class NewsAgent(LlmAgent):
         from backend.research.offene_quellen import gdelt_suchen, schlagzeilen_suchen
 
         query = task.text.strip()
+        query_lower = query.casefold()
+        broad_news = any(
+            phrase in query_lower
+            for phrase in ("aktuelle nachrichten", "neueste nachrichten", "nachrichten heute",
+                           "was gibt es neues", "was ist heute passiert", "schlagzeilen",
+                           "news heute", "tagesaktuelle")
+        )
+        # Bei einer allgemeinen Tagesübersicht die RSS-Titelseiten ungefiltert
+        # lesen; der Wortlaut "aktuelle Nachrichten" ist kein Themenbegriff.
+        suchthema = "" if broad_news else query
         treffer: list[dict[str, str]] = []
         fehler: list[str] = []
         try:
-            rss = await asyncio.to_thread(schlagzeilen_suchen, query, limit=8)
+            rss = await asyncio.to_thread(schlagzeilen_suchen, suchthema, limit=8)
             treffer.extend(rss or [])
         except Exception as error:  # noqa: BLE001
             fehler.append(f"RSS: {error}")
-        if query:
+        if query and not broad_news:
             try:
                 aktuell = await asyncio.to_thread(
                     gdelt_suchen, query, limit=8, zeitraum="24h"
