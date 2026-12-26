@@ -25,6 +25,7 @@ tun können muss: nachsehen, notieren, zeigen.
 from __future__ import annotations
 
 import asyncio
+import re
 import webbrowser
 from pathlib import Path
 from typing import Any
@@ -431,7 +432,18 @@ class FolienZeigen(Tool):
 
         # Kolonialgeschichte erhält immer eine sichtbare, thematisch passende
         # Zeitachse, selbst wenn das Modell das Animationsfeld versehentlich auslässt.
-        if not hat_zeitstrahl and re.search(r"kolonial|dekolon|imperialismus", thema_angabe + " " + titel, re.IGNORECASE):
+        folientext = " ".join(
+            [thema_angabe, titel]
+            + [
+                str(e.get("titel", "")) + " " + " ".join(
+                    str(p) for p in (e.get("punkte") or []) if p
+                )
+                for e in roh if isinstance(e, dict)
+            ]
+        )
+        if not hat_zeitstrahl and re.search(
+            r"kolonial|dekolon|imperialismus", folientext, re.IGNORECASE
+        ):
             p.hinzufuegen(Folie(
                 art="animation",
                 titel="Zeitliche Entwicklung von Kolonialismus und Dekolonisierung",
