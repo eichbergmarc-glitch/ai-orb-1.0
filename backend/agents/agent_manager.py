@@ -179,10 +179,10 @@ class AgentManager:
             agents.append(GmailAgent(self._security))
 
         for agent in agents:
-            # Aufgabenverteilung: Jedem Agenten, der ein Modell nutzt, das in
-            # der Konfiguration gewuenschte zuweisen. So arbeiten mehrere
-            # Agenten gleichzeitig auf verschiedenen Modellen (Claude UND
-            # lokal) - der Kern der schnelleren, verteilten Beantwortung.
+            # Aufgabenverteilung: Jedem Modell-Agenten die aufgabenspezifische
+            # kostenlose Cloud-Route zuweisen. Bei lokalem Betrieb greift die
+            # konfigurierte lokale Zuordnung; ProviderManager sperrt bezahlte
+            # Fallbacks fuer alle Subagenten grundsaetzlich aus.
             gewuenscht = self._modell_zuordnung.get(agent.name)
             if self._kostenlose_modelle:
                 gewuenscht = self._kostenlose_vorgaben.get(agent.name, gewuenscht)
