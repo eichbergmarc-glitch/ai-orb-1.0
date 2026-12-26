@@ -117,6 +117,19 @@ class CognitiveOrchestrator:
             kann.
         """
 
+        # Explizite Lern-/Forschungsläufe vor Gesprächs- und Vorlesungsrouting.
+        if re.search(
+            r"\\b(?:lern(?:-?lauf)|forschungs(?:-?lauf))\\s+"
+            r"(?:starten|starte|beginnen|beginne|ausfuehren|ausführen)\\b",
+            text,
+            re.IGNORECASE,
+        ):
+            return Distribution(
+                subtasks=[SubTask(text=text.strip(), engine="research", order=0, parallel_safe=False)],
+                engines=["research"],
+                parallel=False,
+            )
+
         # Regieanweisungen eines laufenden Vortrags enthalten viele Bindewoerter
         # und Imperative. Sie sind trotzdem genau EINE inhaltliche Aufgabe.
         # Ohne diese Schranke wurden Teile wie "beende den Abschnitt" als
