@@ -278,7 +278,10 @@ def _ausdruecklich_verlangtes_werkzeug(
         ):
             return "pdf_erstellen"
         if (
-            any(marker in knapp for marker in ("word", ".docx", "docx-datei", "word-datei"))
+            (
+                any(marker in knapp for marker in ("word", ".docx", "docx-datei", "word-datei"))
+                or ("schriftlich" in knapp and "zusammenfass" in knapp)
+            )
             and any(marker in knapp for marker in (
                 "erstell", "schreib", "mach", "generier", "speicher", "exportier", "anleg"
             ))
@@ -963,7 +966,10 @@ class ToolEngine:
             )
         if any(w in knapp for w in ("bildschirm", "screenshot", "printscreen", "monitor")):
             dazu("bildschirm_ansehen", "bildschirm_lesen", "screenshot_erstellen")
-        if any(w in knapp for w in ("datei", "dokument", "ordner", "verzeichnis", "word", ".docx")):
+        if (
+            any(w in knapp for w in ("datei", "dokument", "ordner", "verzeichnis", "word", ".docx"))
+            or ("schriftlich" in knapp and "zusammenfass" in knapp)
+        ):
             dazu(
                 "dateien_suchen", "datei_lesen", "datei_schreiben",
                 "datei_verwalten", "wissen_aus_datei",
