@@ -1611,6 +1611,39 @@ class VoicePipeline:
                     logger.info("Stop-Wort erkannt – Sprachausgabe wird beendet.")
                     self.verarbeitung_abbrechen()
                     return
+
+                # Eine laufende Vorlesung darf nicht nur durch "Stopp"
+                # unterbrochen werden: Ein neuer ausdruecklicher
+                # Vorlesungsauftrag muss auch dann Vorrang haben, wenn der
+                # Orb gerade spricht. Dieser Zweig liegt vor der normalen
+                # Transkription und hat neue Themen bisher verschluckt.
+                if self._vorlesung_laeuft() and self._eigene_stimme_erkannt(path):
+                    voll = await self._transcriber.transcribe(
+                        path, verfallen_nach=25.0
+                    )
+                    if (
+                        not voll.is_empty
+                        and self._vorlesung.befehl(voll.text) == "start"
+                    ):
+                        logger.info(
+                            "Neuer Vorlesungsauftrag waehrend der Sprachausgabe "
+                            "erkannt – bisheriger Abschnitt wird abgebrochen: %r",
+                            voll.text[:120],
+                        )
+                        laufende_antwort = self._antwort_task
+                        self.verarbeitung_abbrechen()
+                        if (
+                            laufende_antwort is not None
+                            and laufende_antwort is not asyncio.current_task()
+                        ):
+                            await asyncio.gather(
+                                laufende_antwort, return_exceptions=True
+                            )
+                        turn.transcript = voll.text
+                        turn.confidence = voll.confidence
+                        await self._handle_while_awake(voll, turn)
+                        return
+
                 if not self._eigene_stimme_erkannt(path):
                     logger.debug("Unterbrechung ueberhoert: keine bestaetigte Benutzerstimme.")
                 return
