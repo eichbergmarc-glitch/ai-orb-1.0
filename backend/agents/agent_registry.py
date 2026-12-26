@@ -104,14 +104,17 @@ class AgentRegistry:
             passed = result.agent == agent.name and bool(result.success)
             message = (
                 str(result.response or "Der Agent hat den Test bestanden.")
-                if passed else str(result.error or result.response or "Der Agent ist nicht einsatzbereit.")
+                if passed else str(result.response or result.error or "Der Agent ist nicht einsatzbereit.")
             )
 
         if passed:
             with self._lock:
                 self._tested.add(name)
 
-        return {"agent": name, "passed": passed, "message": message}
+        report = {"agent": name, "passed": passed, "message": message}
+        if not agent.requires_llm and "result" in locals() and getattr(result, "data", None):
+            report["details"] = dict(result.data)
+        return report
 
     def restore_tested(self, reports: list[dict[str, Any]]) -> None:
         """Stellt die bereits für denselben Quellstand geprüften Agenten wieder her."""
