@@ -275,8 +275,8 @@ class CreateWordTool(Tool):
             gespeicherter_text = "".join(wurzel.itertext()).strip()
             haupttext = _word_body_text_after_toc(wurzel)
             erwartete_mindestlaenge = min(80, max(20, int(len(content) * 0.5)))
-            erwartete_woerter = set(re.findall(r"[^\\W_]{3,}", content.casefold()))
-            gespeicherte_woerter = set(re.findall(r"[^\\W_]{3,}", haupttext.casefold()))
+            erwartete_woerter = set(re.findall(r"[^\W_]{3,}", content.casefold()))
+            gespeicherte_woerter = set(re.findall(r"[^\W_]{3,}", haupttext.casefold()))
             wortabdeckung = (
                 len(erwartete_woerter & gespeicherte_woerter) / len(erwartete_woerter)
                 if erwartete_woerter else 0.0
