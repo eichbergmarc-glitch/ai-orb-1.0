@@ -189,6 +189,13 @@ class AgentManager:
         if callable(attach):
             attach(vision_engine)
 
+    def attach_voice_pipeline(self, voice_pipeline: Any) -> None:
+        """Verbindet den Voice-Agenten mit der zentralen Sprachpipeline."""
+        agent = self.registry.get("voice")
+        attach = getattr(agent, "attach_pipeline", None)
+        if callable(attach):
+            attach(voice_pipeline)
+
     def add_agent(self, agent: BaseAgent, permissions: list[str] | None = None) -> None:
         """Nimmt einen neuen Agenten in das Team auf.
 
