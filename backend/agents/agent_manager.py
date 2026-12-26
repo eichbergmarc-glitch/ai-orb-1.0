@@ -226,6 +226,10 @@ class AgentManager:
         for permission in granted:
             self.capabilities.grant(agent.name, permission)
 
+    def restore_tested(self, reports: list[dict[str, Any]]) -> None:
+        """Uebernimmt die Testergebnisse desselben Quellstands."""
+        self.registry.restore_tested(reports)
+
     async def test_all(self) -> list[dict[str, Any]]:
         """Prüft alle registrierten Agenten.
 
