@@ -158,9 +158,8 @@ class HistoryProfessorAgent(BaseAgent):
                 content=(
                     f"VERBINDLICHES VORLESUNGSTHEMA: {vorlesungsthema}. "
                     "Behandle ausschließlich dieses Thema. Verwende keine "
-                    "früheren Vorlesungsthemen und wechsle insbesondere nicht "
-                    "zu Schriftkultur oder Oralität, sofern sie nicht ausdrücklich "
-                    "Bestandteil des genannten Themas sind. Jeder Abschnitt, "
+                    "früheren Vorlesungsthemen und wechsle nicht auf ein anderes "
+                    "Fachgebiet. Jeder Abschnitt, "
                     "jedes Beispiel und jede Abbildung muss diesem Thema dienen."
                 ),
             ))
