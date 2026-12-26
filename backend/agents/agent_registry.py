@@ -101,15 +101,20 @@ class AgentRegistry:
                 else "Prompt oder Fähigkeiten fehlen."
             )
         else:
-            result = await asyncio.wait_for(
-                agent.run(AgentTask(text="selbsttest", metadata={"selftest": True})),
-                timeout=15.0,
-            )
-            passed = result.agent == agent.name and bool(result.success)
-            message = (
-                str(result.response or "Der Agent hat den Test bestanden.")
-                if passed else str(result.response or result.error or "Der Agent ist nicht einsatzbereit.")
-            )
+            try:
+                result = await asyncio.wait_for(
+                    agent.run(AgentTask(text="selbsttest", metadata={"selftest": True})),
+                    timeout=15.0,
+                )
+                passed = result.agent == agent.name and bool(result.success)
+                message = (
+                    str(result.response or "Der Agent hat den Test bestanden.")
+                    if passed else str(result.response or result.error or "Der Agent ist nicht einsatzbereit.")
+                )
+            except Exception as error:  # noqa: BLE001
+                logger.exception("Selbsttest des Agenten '%s' fehlgeschlagen.", name)
+                passed = False
+                message = f"{type(error).__name__}: {error}"
 
         if passed:
             with self._lock:
