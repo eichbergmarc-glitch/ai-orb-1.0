@@ -464,6 +464,27 @@ class NewsAgent(LlmAgent):
         return result
 
 
+class VisualizationAgent(LlmAgent):
+    """Plant fachlich korrekte, anschauliche Animationen und Präsentationsfolien."""
+
+    name = "visualization"
+    description = "Wissenschaftliche Animationen, Experimente, historische Abläufe und visuelle Präsentationen"
+    capabilities = ("visualisierung", "animation", "experimente", "praesentation", "zeitstrahl")
+    system_prompt = (
+        "Du bist Synapses Visualisierungs-Agent. Plane eine visuelle Erklärung, "
+        "die fachlich korrekt ist und einen echten Erkenntnisgewinn bringt. "
+        "Gib eine kurze, konkrete Folienplanung mit Titel und Stichpunkten aus. "
+        "Wenn ein Experiment dynamisch gezeigt werden soll, verwende ausschließlich "
+        "die vorhandenen sicheren Animations-Presets: 'doppelspalt' für das "
+        "Doppelspaltexperiment und 'zeitstrahl' für zeitliche Abläufe. Nenne das "
+        "Preset ausdrücklich als animation-Feld der passenden Folie. Erfinde "
+        "keine Messdaten. Kennzeichne vereinfachte Modelle als schematisch. "
+        "Bei Geschichte: Karten, Quellenbilder und chronologische Abläufe "
+        "bevorzugen; keine erfundenen Szenen als historische Tatsachen darstellen. "
+        "Die eigentliche Präsentation öffnet Synapse anschließend mit folien_zeigen."
+    )
+
+
 class EvolutionAgent(BaseAgent):
     """Verantwortlich für Selbstverbesserung, Codeanalyse, Patches und Benchmarks."""
 
