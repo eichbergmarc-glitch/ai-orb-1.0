@@ -33,9 +33,20 @@ def _source_fingerprint() -> str:
             if any(part in {"__pycache__", "node_modules", ".venv", ".git"} for part in path.parts):
                 continue
             candidates.append(path)
-    config = root / "config.yaml"
-    if config.is_file():
-        candidates.append(config)
+    # Auch Abhaengigkeiten und Laufzeitkonfigurationen koennen Funktionen
+    # veraendern und muessen deshalb einen neuen Selbsttest ausloesen.
+    for filename in (
+        "config.yaml",
+        "pyproject.toml",
+        "requirements.txt",
+        "requirements-dev.txt",
+        "package.json",
+        "package-lock.json",
+        "pnpm-lock.yaml",
+    ):
+        candidate = root / filename
+        if candidate.is_file():
+            candidates.append(candidate)
     for path in sorted(set(candidates)):
         try:
             relative = path.relative_to(root).as_posix()
