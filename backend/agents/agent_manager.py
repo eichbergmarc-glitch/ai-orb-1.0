@@ -32,6 +32,7 @@ from backend.agents.standard_agents import (
     ResearchAgent,
     VisionAgent,
     VoiceAgent,
+    VisualizationAgent,
 )
 from backend.agents.task_dispatcher import DispatchResult, TaskDispatcher
 from backend.cognitive.orchestrator import Distribution
@@ -48,6 +49,7 @@ _DEFAULT_PERMISSIONS: dict[str, list[str]] = {
     "research": ["internet"],
     "news": ["internet"],
     "document": [],
+    "visualization": [],
     "history": ["internet"],
     "coding": ["file_read"],
     "vision": ["screen_capture"],
@@ -139,6 +141,7 @@ class AgentManager:
             ResearchAgent(provider_manager),
             NewsAgent(provider_manager),
             DocumentAgent(provider_manager),
+            VisualizationAgent(provider_manager),
             # Der Geschichtsagent ist die Historical Professor & Mentor
             # Engine: sokratisches Lehren, Quellenkritik, Forschungsfragen,
             # Arbeitsbetreuung, Prüfung, Debatte – mit langfristigem
