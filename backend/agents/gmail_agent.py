@@ -87,6 +87,22 @@ class GmailAgent(BaseAgent):
             "offener_entwurf": bool(self._pending_draft_id),
         }
 
+    async def self_test(self) -> dict[str, Any]:
+        """Prueft die Gmail-Verbindung nur lesend und sendet keine Nachricht."""
+        status = self.status()
+        ready = bool(self.is_ready)
+        return {
+            "passed": ready,
+            "message": (
+                "Gmail ist eingerichtet und authentifiziert."
+                if ready else
+                "Gmail ist nicht vollständig eingerichtet oder nicht angemeldet; "
+                "Lesen und Senden bleiben deaktiviert."
+            ),
+            "configured": bool(status.get("eingerichtet")),
+            "authenticated": bool(status.get("angemeldet")),
+        }
+
     # --- Lesen ----------------------------------------------------------------
 
     async def read_unread(self, *, limit: int = 5) -> list[GmailMessage]:
