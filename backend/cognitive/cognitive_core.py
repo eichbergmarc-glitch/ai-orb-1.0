@@ -357,6 +357,8 @@ class CognitiveCore:
             self.reasoning.finish(reasoning, successful=True)
             return response
 
+        extra_context = self._compose_extra_context(context)
+
         # 6. Spezialisierte Teilagenten zuerst arbeiten lassen. Ihre Ergebnisse
         # werden als Arbeitsmaterial an den zentralen Orchestrator übergeben;
         # dieser bleibt für die Antwort und freigegebene Werkzeuge zuständig.
