@@ -515,7 +515,7 @@ async function bootstrap(): Promise<void> {
   // Bericht nach dem Verbinden einmalig über den Status-Endpunkt nachladen.
   void backend.get<Record<string, unknown>>("/system/selftest").then((report) => {
     if (report !== null && report.ran === true) showSelftestReport(report);
-  });
+  }).catch(() => undefined);
 
   // Frueheren Verlauf laden, damit der Chat nach einem Neustart nicht leer ist.
   void backend
