@@ -104,8 +104,8 @@ class StartupSelfTest:
 
         sample = (
             "Kontext davor\n[AI-ORB-DOKUMENT-INHALT-BEGIN]\n"
-            "# Hauptteil\\nEin vollständiger inhaltlicher Absatz.\\n"
-            "[AI-ORB-DOKUMENT-INHALT-END]\\nKontext danach"
+            "# Hauptteil\nEin vollständiger inhaltlicher Absatz.\n"
+            "[AI-ORB-DOKUMENT-INHALT-END]\nKontext danach"
         )
         extracted = _dokument_agent_inhalt_aus(sample)
         passed = (
