@@ -363,7 +363,7 @@ class CognitiveCore:
         # werden als Arbeitsmaterial an den zentralen Orchestrator übergeben;
         # dieser bleibt für die Antwort und freigegebene Werkzeuge zuständig.
         if self._agents is not None and any(
-            engine in {"news", "document", "history"} for engine in distribution.engines
+            engine in {"news", "document", "history", "research", "visualization"} for engine in distribution.engines
         ):
             try:
                 agent_result = await self._agents.handle(
@@ -388,6 +388,14 @@ class CognitiveCore:
                             "vollständigen Dokumentinhalt unverändert als Grundlage "
                             "für die vom Benutzer gewünschte Word-/PDF-Datei. "
                             "Rufe das passende freigegebene Dateierstellungswerkzeug auf."
+                        )
+                    if "visualization" in distribution.engines:
+                        extra_context += (
+                            "\n\nVISUALISIERUNGSAUFTRAG: Erzeuge aus dem Plan eine passende "
+                            "Präsentation mit dem freigegebenen Werkzeug folien_zeigen. "
+                            "Verwende bei geeigneten Experimenten die geprüften Presets "
+                            "'doppelspalt' oder 'zeitstrahl' im Feld animation. "
+                            "Kennzeichne vereinfachte Modelle als schematisch."
                         )
             except Exception:  # noqa: BLE001 - Spezialagenten dürfen den Hauptweg nicht stoppen.
                 logger.exception("Spezialisierter Agent fehlgeschlagen; Hauptweg übernimmt.")
