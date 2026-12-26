@@ -142,7 +142,7 @@ class CognitiveOrchestrator:
             "bewerte ", "beurteile ", "entwickle einen plan", "plane ",
             "löse das problem", "loese das problem", "argumentiere ",
         )
-        if any(term in text.casefold() for term in reasoning_terms):
+        if any(term in text.casefold() for term in reasoning_terms) and not any(term in text.casefold() for term in ("animation", "animiert", "visualisier", "doppelspalt", "als präsentation", "als praesentation")):
             return Distribution(
                 subtasks=[SubTask(text=text.strip(), engine="reasoning", order=0)],
                 engines=["reasoning"],
