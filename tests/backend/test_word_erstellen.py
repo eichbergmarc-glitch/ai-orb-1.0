@@ -9,7 +9,7 @@ from xml.etree import ElementTree as ET
 
 from backend.security.path_guard import PathDecision
 from backend.tools.word_tools import CreateWordTool, _word_body_text_after_toc
-from backend.orchestrator.orchestrator import _dokument_mindestlaenge, dokument_titel_aus, will_dokument_erstellen
+from backend.orchestrator.orchestrator import _dokument_agent_inhalt_aus, _dokument_mindestlaenge, dokument_titel_aus, will_dokument_erstellen
 
 
 class _Paths:
@@ -68,3 +68,16 @@ def test_schriftliche_buchzusammenfassung_wird_als_dokument_erkannt():
 
 def test_bitte_um_normale_zusammenfassung_bleibt_chatantwort():
     assert not will_dokument_erstellen("Fasse mir das Buch kurz zusammen.")
+
+
+def test_dokumenten_agent_inhalt_bleibt_vollstaendig_markiert():
+    original = (
+        "Vorwort\n[AI-ORB-DOKUMENT-INHALT-BEGIN]\n"
+        "# Hauptteil\n\nEin vollständiger Absatz mit Argumenten.\n"
+        "[AI-ORB-DOKUMENT-INHALT-END]\nNachwort"
+    )
+    inhalt = _dokument_agent_inhalt_aus(original)
+    assert inhalt.startswith("# Hauptteil")
+    assert "Ein vollständiger Absatz mit Argumenten." in inhalt
+    assert "Vorwort" not in inhalt
+    assert "Nachwort" not in inhalt
