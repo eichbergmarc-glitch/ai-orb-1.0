@@ -101,8 +101,11 @@ class AgentRegistry:
             )
         else:
             result = await agent.run(AgentTask(text="selbsttest", metadata={"selftest": True}))
-            passed = result.agent == agent.name
-            message = "Der Agent hat auf eine Testaufgabe geantwortet."
+            passed = result.agent == agent.name and bool(result.success)
+            message = (
+                str(result.response or "Der Agent hat den Test bestanden.")
+                if passed else str(result.error or result.response or "Der Agent ist nicht einsatzbereit.")
+            )
 
         if passed:
             with self._lock:
