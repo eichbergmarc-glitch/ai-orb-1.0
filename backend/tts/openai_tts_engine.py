@@ -91,7 +91,9 @@ class OpenAITtsEngine(TtsEngine):
     def _aktuelle_stimme(self) -> str:
         if self._wahl() == "maennlich":
             return str(self.option("voice_maennlich", "cedar")).strip() or "cedar"
-        return self._voice
+        # Coral als neue weibliche Standardstimme; ueber voice_weiblich
+        # bleibt die Auswahl in der lokalen Konfiguration anpassbar.
+        return str(self.option("voice_weiblich", "coral")).strip() or "coral"
 
     def _grundregie(self) -> str:
         if self._wahl() == "maennlich":
@@ -101,7 +103,18 @@ class OpenAITtsEngine(TtsEngine):
             return (self._instructions.replace("eine kluge Frau", "ein kluger Mann")
                     .replace("Mentorin und Professorin", "Mentor und Professor")
                     .replace("Nachrichtensprecherin", "Nachrichtensprecher"))
-        return self._instructions
+        # Bewusst tiefer und voller als eine helle Standard-Frauenstimme.
+        # Die Tonhoehe wird durch die Sprachregie beeinflusst, nicht durch
+        # kuenstliche Verlangsamung oder nachtraegliche Tonverschiebung.
+        waermer = (
+            "Stimmklang: weibliche, angenehm tiefe Alt- bis Mezzolage, "
+            "voll und warm resonant, weich und ruhig; weniger hell und "
+            "weniger hoch als eine typische hohe Frauenstimme. Natuerliche "
+            "Brustresonanz, keine kuenstliche Verdunkelung und keine "
+            "maennliche Klangfarbe. Die Tonhoehe bleibt auch am Satzende "
+            "ruhig und eher tief."
+        )
+        return " ".join(teil for teil in (self._instructions, waermer) if teil)
 
     def _regie(self, request: SpeechRequest) -> str:
         teile = [self._grundregie()]
