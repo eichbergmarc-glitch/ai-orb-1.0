@@ -227,31 +227,42 @@ def _punkte_html(punkte: tuple[str, ...]) -> str:
 
 
 def _animation_html(kennung: str) -> str:
-    """Liefert eine kleine, lokale Animation aus geprüften Vorlagen."""
+    """Liefert lokale, barrierearme und fachlich beschriftete Animationen."""
     if kennung == "doppelspalt":
         return """<div class='wissenschafts-animation'><style>
-        .ds{width:min(100%,760px);margin:1rem auto;background:#101b2b;border-radius:18px;padding:18px}
-        .ds svg{width:100%;height:auto}.ds .teilchen{fill:#ffd166;animation:flug 3s linear infinite}
-        .ds .teilchen:nth-of-type(2){animation-delay:-1s}.ds .teilchen:nth-of-type(3){animation-delay:-2s}
-        .ds .streifen{fill:#66c2ff;opacity:.8}.ds .schirm{fill:#dbeafe}
-        @keyframes flug{0%{transform:translate(0,0);opacity:0}10%{opacity:1}90%{opacity:1}100%{transform:translate(520px,0);opacity:0}}
-        @media(prefers-reduced-motion:reduce){.ds .teilchen{animation:none;opacity:1}}
-        </style><div class='ds'><svg viewBox='0 0 760 270' role='img' aria-label='Schematische Animation des Doppelspaltexperiments'>
-        <circle cx='38' cy='135' r='24' fill='#eb6834'/><text x='38' y='180' fill='#e8eef7' text-anchor='middle' font-size='14'>Quelle</text>
-        <path d='M180 25V108 M180 162V245' stroke='#93a4bd' stroke-width='12'/><path d='M180 108V162' stroke='#66c2ff' stroke-width='12'/>
-        <rect x='690' y='25' width='12' height='220' class='schirm'/>
-        <g class='streifen'><circle cx='696' cy='135' r='7'/><circle cx='696' cy='88' r='5'/><circle cx='696' cy='182' r='5'/><circle cx='696' cy='51' r='3'/><circle cx='696' cy='219' r='3'/></g>
-        <circle class='teilchen' cx='55' cy='135' r='6'/><circle class='teilchen' cx='55' cy='135' r='6'/><circle class='teilchen' cx='55' cy='135' r='6'/>
-        <text x='180' y='265' fill='#e8eef7' text-anchor='middle' font-size='13'>Doppelspalt</text><text x='696' y='265' fill='#e8eef7' text-anchor='middle' font-size='13'>Schirm</text>
-        </svg><p style='color:#e8eef7'>Schematisch: Einzelne Quantenobjekte treffen ein; das Muster entsteht aus vielen Treffern.</p></div></div>"""
+        .ds{width:min(100%,900px);margin:1rem auto;background:#101b2b;border-radius:18px;padding:clamp(12px,2vw,24px);color:#e8eef7}
+        .ds svg{display:block;width:100%;height:auto}.ds .barriere{stroke:#9aabc3;stroke-width:13}
+        .ds .spalt{stroke:#66c2ff;stroke-width:13}.ds .schirm{fill:#dbeafe}
+        .ds .welle{fill:none;stroke:#66c2ff;stroke-width:2;opacity:0;transform-box:fill-box;transform-origin:center;animation:wellen 3.6s ease-out infinite}
+        .ds .w2{animation-delay:1.8s}.ds .teilchen{fill:#ffd166;opacity:0;animation:treffer 5s linear infinite}
+        .ds .t2{animation-delay:.25s}.ds .t3{animation-delay:.5s}.ds .t4{animation-delay:.75s}.ds .t5{animation-delay:1s}.ds .t6{animation-delay:1.25s}
+        .ds .muster{fill:#66c2ff;opacity:.15;animation:aufbau 6s linear infinite}
+        @keyframes wellen{0%{opacity:.85;transform:scale(.05)}75%{opacity:.45}100%{opacity:0;transform:scale(5)}}
+        @keyframes treffer{0%,12%{opacity:0;transform:translate(0,0)}18%{opacity:1}82%{opacity:1}100%{opacity:0;transform:translate(520px,0)}}
+        @keyframes aufbau{0%,10%{opacity:.05}85%,100%{opacity:.85}}
+        @media(prefers-reduced-motion:reduce){.ds *{animation:none!important}.ds .welle{opacity:.35;transform:scale(2)}.ds .teilchen{opacity:1;transform:translate(520px,0)}.ds .muster{opacity:.85}}
+        </style><div class='ds'><svg viewBox='0 0 900 390' role='img' aria-label='Schematisches Doppelspaltexperiment: Wellen treffen auf zwei Spalte, dahinter entsteht durch Überlagerung ein Interferenzmuster'>
+        <defs><pattern id='ds-streifen' width='28' height='28' patternUnits='userSpaceOnUse'><circle cx='14' cy='14' r='5' fill='#66c2ff'/></pattern></defs>
+        <circle cx='55' cy='180' r='27' fill='#eb6834'/><text x='55' y='225' fill='#e8eef7' text-anchor='middle' font-size='17'>Quelle</text>
+        <path d='M230 25V145 M230 215V345' class='barriere'/><path d='M230 145V215' class='spalt'/>
+        <circle class='welle' cx='230' cy='145' r='24'/><circle class='welle w2' cx='230' cy='215' r='24'/>
+        <rect x='790' y='25' width='15' height='320' class='schirm'/>
+        <rect x='806' y='25' width='48' height='320' fill='url(#ds-streifen)' class='muster'/>
+        <circle class='teilchen' cx='75' cy='165' r='6'/><circle class='teilchen t2' cx='75' cy='195' r='6'/><circle class='teilchen t3' cx='75' cy='180' r='6'/><circle class='teilchen t4' cx='75' cy='150' r='6'/><circle class='teilchen t5' cx='75' cy='210' r='6'/><circle class='teilchen t6' cx='75' cy='180' r='6'/>
+        <text x='230' y='375' fill='#e8eef7' text-anchor='middle' font-size='16'>Doppelspalt</text><text x='790' y='375' fill='#e8eef7' text-anchor='middle' font-size='16'>Detektorschirm</text>
+        <text x='520' y='40' fill='#93a4bd' text-anchor='middle' font-size='16'>Überlagerung der Wahrscheinlichkeitsamplituden</text>
+        </svg><p>Modell: Einzelne Treffer erscheinen punktförmig; erst viele Ereignisse ergeben die Interferenzverteilung. Die Wellenfronten und Trefferbahnen sind schematisch, nicht maßstabsgetreu.</p></div></div>"""
     if kennung == "zeitstrahl":
         return """<div class='wissenschafts-animation'><style>
-        .zt{display:flex;align-items:center;gap:12px;margin:2rem 0;padding:24px;background:#101b2b;border-radius:16px;color:#e8eef7;overflow:hidden}
-        .zt .punkt{flex:1;text-align:center;animation:auftauchen 1s both}.zt .punkt:nth-child(2){animation-delay:.7s}.zt .punkt:nth-child(3){animation-delay:1.4s}.zt .punkt:nth-child(4){animation-delay:2.1s}
-        .zt i{display:block;width:18px;height:18px;border-radius:50%;background:#66c2ff;margin:0 auto 10px;box-shadow:0 0 18px #66c2ff}
-        @keyframes auftauchen{from{opacity:.1;transform:translateY(16px)}to{opacity:1;transform:translateY(0)}}
-        @media(prefers-reduced-motion:reduce){.zt .punkt{animation:none}}
-        </style><div class='zt'><div class='punkt'><i></i>Ursprung</div><div class='punkt'><i></i>Wandel</div><div class='punkt'><i></i>Umbruch</div><div class='punkt'><i></i>Folgen</div></div></div>"""
+        .zt{display:flex;align-items:stretch;gap:clamp(6px,2vw,18px);margin:2rem 0;padding:clamp(12px,2vw,24px);background:#101b2b;border-radius:16px;color:#e8eef7;overflow:hidden}
+        .zt .punkt{position:relative;flex:1;min-width:0;text-align:center;opacity:0;animation:auftauchen .8s ease-out forwards}
+        .zt .punkt:nth-child(2){animation-delay:.8s}.zt .punkt:nth-child(3){animation-delay:1.6s}.zt .punkt:nth-child(4){animation-delay:2.4s}
+        .zt .linie{height:3px;background:#45617e;margin:8px 0 14px;position:relative}
+        .zt i{display:block;width:18px;height:18px;border-radius:50%;background:#66c2ff;margin:-9px auto 0;box-shadow:0 0 18px #66c2ff}
+        .zt strong{display:block;font-size:clamp(12px,2vw,17px);margin-top:10px}
+        @keyframes auftauchen{from{opacity:0;transform:translateY(16px)}to{opacity:1;transform:translateY(0)}}
+        @media(prefers-reduced-motion:reduce){.zt .punkt{animation:none;opacity:1}}
+        </style><div class='zt'><div class='punkt'><div class='linie'><i></i></div><strong>Ausgangslage</strong></div><div class='punkt'><div class='linie'><i></i></div><strong>Entwicklung</strong></div><div class='punkt'><div class='linie'><i></i></div><strong>Wendepunkt</strong></div><div class='punkt'><div class='linie'><i></i></div><strong>Folgen</strong></div></div></div>"""
     return ""
 
 
