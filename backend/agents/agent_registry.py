@@ -74,12 +74,19 @@ class AgentRegistry:
         # LLM-Agenten pruefen den echten Modellzugriff, jedoch ausschliesslich
         # ueber Provider, die nachweislich kostenlos oder lokal sind.
         if agent.requires_llm and callable(getattr(agent, "self_test", None)):
-            probe = await agent.self_test()
+            try:
+                probe = await agent.self_test()
+            except Exception as error:  # noqa: BLE001 - ein Agent darf den Gesamtbericht nicht abbrechen.
+                logger.exception("Selbsttest des Agenten '%s' fehlgeschlagen.", name)
+                probe = {
+                    "passed": False,
+                    "message": f"{type(error).__name__}: {error}",
+                }
             passed = bool(probe.get("passed"))
             message = str(probe.get("message", "Modelltest ohne Meldung."))
             report = {"agent": name, "passed": passed, "message": message}
-            for key in ("provider", "model"):
-                if probe.get(key):
+            for key in ("provider", "model", "sources", "content_chars"):
+                if probe.get(key) is not None:
                     report[key] = probe[key]
             if passed:
                 with self._lock:
