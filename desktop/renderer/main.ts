@@ -466,6 +466,35 @@ async function bootstrap(): Promise<void> {
     return message;
   };
 
+  // Der einmalige Systemtest nach einem Update wird sichtbar im Chat
+  // praesentiert. Der ausfuehrliche JSON-Bericht bleibt als Datei erhalten.
+  window.aiOrb.onBackendEvent((event) => {
+    if (event.event !== "system.selftest.completed") return;
+    const agents = Array.isArray(event.payload.agents)
+      ? event.payload.agents as Array<{ agent?: string; passed?: boolean; message?: string; provider?: string; model?: string }>
+      : [];
+    const checks = Array.isArray(event.payload.checks)
+      ? event.payload.checks as Array<{ name?: string; passed?: boolean; detail?: string }>
+      : [];
+    const lines = [
+      String(event.payload.summary ?? "System-Selbsttest abgeschlossen."),
+      "",
+      "Subagenten:",
+      ...agents.map((agent) =>
+        `${agent.passed ? "OK" : "FEHLER"} – ${agent.agent ?? "Agent"}: ${agent.message ?? ""}${agent.provider ? ` [${agent.provider}${agent.model ? " / " + agent.model : ""}]` : ""}`
+      ),
+      "",
+      "Funktionsprüfungen:",
+      ...checks.map((check) =>
+        `${check.passed ? "OK" : "FEHLER"} – ${check.name ?? "Prüfung"}: ${check.detail ?? ""}`
+      ),
+      "",
+      `Vollständiges Protokoll: ${String(event.payload.report_path ?? "Pfad nicht verfügbar")}`,
+    ];
+    showChat(true);
+    addChatMessage(lines.join("\n"), "orb");
+  });
+
   // Frueheren Verlauf laden, damit der Chat nach einem Neustart nicht leer ist.
   void backend
     .get<{ eintraege?: Array<{ rolle?: string; text?: string; uhrzeit?: string; tag?: string }> }>(
