@@ -136,6 +136,19 @@ class CognitiveOrchestrator:
                 parallel=False,
             )
 
+        # Explizite Visualisierungswuensche an den Fachagenten geben.
+        visual_terms = (
+            "animation", "animiert", "visualisier", "doppelspalt",
+            "experiment darstellen", "experiment zeigen",
+            "in einer präsentation", "in einer praesentation",
+            "als präsentation", "als praesentation",
+        )
+        if any(term in text.casefold() for term in visual_terms):
+            return Distribution(
+                subtasks=[SubTask(text=text.strip(), engine="visualization", order=0)],
+                engines=["visualization"],
+                parallel=False,
+            )
         # Aktuelle Nachrichten sind ein eigener Fachauftrag und nicht bloß allgemeine Recherche.
         news_terms = (
             "aktuelle nachrichten", "neueste nachrichten", "nachrichten heute",
