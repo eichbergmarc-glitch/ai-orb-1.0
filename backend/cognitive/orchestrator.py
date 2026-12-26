@@ -170,22 +170,34 @@ class CognitiveOrchestrator:
                 parallel=False,
             )
 
-        # Eine ausdrücklich angeforderte Vorlesung braucht vor dem Vortrag
-        # belastbare Fachquellen UND eine passende visuelle Planung. Beide
-        # Spezialisten erhalten denselben konkreten Themenauftrag.
+        # Eine Vorlesung bleibt zuerst Aufgabe des zentralen Gesprächswegs.
+        # Fachagenten werden nur zugeschaltet, wenn der Benutzer Recherche
+        # oder eine Visualisierung ausdrücklich verlangt. So wartet eine
+        # normale Vorlesung nicht auf zwei zusätzliche Agenten.
         lehrveranstaltung = bool(re.search(
             r"\b(?:vorlesung|vortrag|seminar)\b.{0,100}\b(?:über|ueber|zu|zum|zur|thema)\b",
             text,
             re.IGNORECASE,
         ))
-        if lehrveranstaltung:
+        if lehrveranstaltung and re.search(
+            r"\b(?:mit quellen|quellenbasiert|recherchiere|recherche|belegte quellen|wissenschaftliche quellen)\b",
+            text,
+            re.IGNORECASE,
+        ):
             return Distribution(
-                subtasks=[
-                    SubTask(text=text.strip(), engine="research", order=0, parallel_safe=True),
-                    SubTask(text=text.strip(), engine="visualization", order=1, parallel_safe=True),
-                ],
-                engines=["research", "visualization"],
-                parallel=True,
+                subtasks=[SubTask(text=text.strip(), engine="research", order=0)],
+                engines=["research"],
+                parallel=False,
+            )
+        if lehrveranstaltung and not re.search(
+            r"\b(?:animation|animiert|visualisier|visualisierung|folien|präsentation|praesentation|zeitstrahl|karte)\b",
+            text,
+            re.IGNORECASE,
+        ):
+            return Distribution(
+                subtasks=[SubTask(text=text.strip(), engine="conversation", order=0)],
+                engines=["conversation"],
+                parallel=False,
             )
 
         # Explizite Analyse- und Planungsauftraege gehoeren zum Reasoning-Agenten.
