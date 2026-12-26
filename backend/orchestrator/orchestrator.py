@@ -109,7 +109,12 @@ def _dokument_mindestlaenge(auftrag: str) -> int:
     zusammenfassung = any(wort in text for wort in ("zusammenfass", "resümee", "résumé"))
     buchbezug = any(wort in text for wort in ("buch", "roman", "werk", "autor", "schriftsteller"))
     if zusammenfassung and buchbezug:
-        return 5000
+        # Die bisherigen 5.000 Zeichen wurden bei realen Providerantworten
+        # knapp verfehlt (4.453/4.582), obwohl bereits ein mehrteiliger
+        # zusammenhängender Inhalt vorlag. 4.000 Zeichen sind weiterhin eine
+        # substanzielle Mindestlänge und verhindern, dass brauchbare Texte
+        # wegen einer starren Schwelle verworfen werden.
+        return 4000
     if zusammenfassung and any(wort in text for wort in ("schriftlich", "ausführlich", "ausfuehrlich")):
         return 4000
     return 120
