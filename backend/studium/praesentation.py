@@ -226,7 +226,7 @@ def _punkte_html(punkte: tuple[str, ...]) -> str:
     return f"<ul>{zeilen}</ul>"
 
 
-def _animation_html(kennung: str, punkte: tuple[str, ...] = ()) -> str:
+def _animation_html(kennung: str, punkte: tuple[str, ...] = (), nummer: int = 0) -> str:
     """Liefert lokale, barrierearme und fachlich beschriftete Animationen."""
     if kennung == "doppelspalt":
         return """<div class='wissenschafts-animation'><style>
@@ -242,16 +242,16 @@ def _animation_html(kennung: str, punkte: tuple[str, ...] = ()) -> str:
         @keyframes aufbau{0%,10%{opacity:.05}85%,100%{opacity:.85}}
         @media(prefers-reduced-motion:reduce){.ds *{animation:none!important}.ds .welle{opacity:.35;transform:scale(2)}.ds .teilchen{opacity:1;transform:translate(520px,0)}.ds .muster{opacity:.85}}
         </style><div class='ds'><svg viewBox='0 0 900 390' role='img' aria-label='Schematisches Doppelspaltexperiment: Wellen treffen auf zwei Spalte, dahinter entsteht durch Überlagerung ein Interferenzmuster'>
-        <defs><linearGradient id='ds-interferenz' x1='0' y1='0' x2='0' y2='1'><stop offset='0%' stop-color='#66c2ff' stop-opacity='.12'/><stop offset='16%' stop-color='#66c2ff' stop-opacity='.9'/><stop offset='31%' stop-color='#66c2ff' stop-opacity='.12'/><stop offset='50%' stop-color='#66c2ff' stop-opacity='1'/><stop offset='69%' stop-color='#66c2ff' stop-opacity='.12'/><stop offset='84%' stop-color='#66c2ff' stop-opacity='.9'/><stop offset='100%' stop-color='#66c2ff' stop-opacity='.12'/></linearGradient></defs>
+        <defs><linearGradient id='ds-interferenz-__NUMMER__' x1='0' y1='0' x2='0' y2='1'><stop offset='0%' stop-color='#66c2ff' stop-opacity='.12'/><stop offset='16%' stop-color='#66c2ff' stop-opacity='.9'/><stop offset='31%' stop-color='#66c2ff' stop-opacity='.12'/><stop offset='50%' stop-color='#66c2ff' stop-opacity='1'/><stop offset='69%' stop-color='#66c2ff' stop-opacity='.12'/><stop offset='84%' stop-color='#66c2ff' stop-opacity='.9'/><stop offset='100%' stop-color='#66c2ff' stop-opacity='.12'/></linearGradient></defs>
         <circle cx='55' cy='180' r='27' fill='#eb6834'/><text x='55' y='225' fill='#e8eef7' text-anchor='middle' font-size='17'>Quelle</text>
         <path d='M230 25V145 M230 215V345' class='barriere'/><path d='M230 145V215' class='spalt'/>
         <circle class='welle' cx='230' cy='145' r='24'/><circle class='welle w2' cx='230' cy='215' r='24'/>
         <rect x='790' y='25' width='15' height='320' class='schirm'/>
-        <rect x='806' y='25' width='48' height='320' fill='url(#ds-interferenz)' class='muster'/>
+        <rect x='806' y='25' width='48' height='320' fill='url(#ds-interferenz-__NUMMER__)' class='muster'/>
         <circle class='teilchen' cx='75' cy='165' r='6'/><circle class='teilchen t2' cx='75' cy='195' r='6'/><circle class='teilchen t3' cx='75' cy='180' r='6'/><circle class='teilchen t4' cx='75' cy='150' r='6'/><circle class='teilchen t5' cx='75' cy='210' r='6'/><circle class='teilchen t6' cx='75' cy='180' r='6'/>
         <text x='230' y='375' fill='#e8eef7' text-anchor='middle' font-size='16'>Doppelspalt</text><text x='790' y='375' fill='#e8eef7' text-anchor='middle' font-size='16'>Detektorschirm</text>
         <text x='520' y='40' fill='#93a4bd' text-anchor='middle' font-size='16'>Überlagerung der Wahrscheinlichkeitsamplituden</text>
-        </svg><p>Modell: Einzelne Treffer erscheinen punktförmig; erst viele Ereignisse ergeben die Interferenzverteilung. Die Wellenfronten und Trefferbahnen sind schematisch, nicht maßstabsgetreu.</p></div></div>"""
+        </svg><p>Modell: Einzelne Treffer erscheinen punktförmig; erst viele Ereignisse ergeben die Interferenzverteilung. Die Wellenfronten und Trefferbahnen sind schematisch, nicht maßstabsgetreu.</p></div></div>""".replace("__NUMMER__", str(nummer))
     if kennung == "zeitstrahl":
         stationen = [html.escape(" ".join(str(p).split())) for p in punkte if str(p).strip()][:4]
         stationen += ["Ausgangslage", "Entwicklung", "Wendepunkt", "Folgen"][len(stationen):]
@@ -278,7 +278,7 @@ def _folie_html(folie: Folie, nummer: int) -> str:
     teile: list[str] = []
     bild = _bild_einbetten(folie.bild)
     figur = ""
-    animation = _animation_html(folie.animation, folie.punkte) if folie.animation else ""
+    animation = _animation_html(folie.animation, folie.punkte, nummer) if folie.animation else ""
     if bild:
         nachweis = (
             f"<figcaption>{html.escape(folie.bildnachweis)}</figcaption>"
