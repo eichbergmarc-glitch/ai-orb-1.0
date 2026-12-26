@@ -774,3 +774,12 @@ def test_zeitstrahl_animation_ist_barrierearm_und_lesbar():
     assert "Wendepunkt" in html
     assert "Folgen" in html
     assert "prefers-reduced-motion" in html
+
+
+
+def test_zeitstrahl_animation_escaped_user_content():
+    from backend.studium.praesentation import _animation_html
+
+    html = _animation_html("zeitstrahl", ("<script>alert(1)</script>",))
+    assert "<script>" not in html
+    assert "&lt;script&gt;" in html
