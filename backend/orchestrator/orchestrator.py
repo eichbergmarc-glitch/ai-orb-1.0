@@ -104,12 +104,15 @@ def _dokumenttext_bereinigen(text: str) -> str:
 
 
 def _dokument_mindestlaenge(auftrag: str) -> int:
-    """Buchzusammenfassungen brauchen mehr Substanz als kurze Notizen."""
+    """Legt fuer angeforderte Zusammenfassungen eine echte Mindestsubstanz fest."""
     text = str(auftrag or "").casefold()
-    if "zusammenfassung" in text and any(wort in text for wort in ("buch", "roman", "werk")):
-        return 1800
+    zusammenfassung = any(wort in text for wort in ("zusammenfass", "resümee", "résumé"))
+    buchbezug = any(wort in text for wort in ("buch", "roman", "werk", "autor", "schriftsteller"))
+    if zusammenfassung and buchbezug:
+        return 6500
+    if zusammenfassung and any(wort in text for wort in ("schriftlich", "ausführlich", "ausfuehrlich")):
+        return 5000
     return 120
-
 
 
 _ORDINAL = {"ersten": 1, "erste": 1, "erstes": 1, "eins": 1, "zweiten": 2, "zweite": 2, "zwei": 2, "dritten": 3,
@@ -732,7 +735,7 @@ def will_dokument_erstellen(text: str) -> bool:
 
 
 def dokument_titel_aus(text: str) -> str:
-    """Liest einen ausdrücklich genannten Titel aus dem Sprachauftrag."""
+    """Leitet einen brauchbaren Dokumenttitel aus Titel oder Buchangabe ab."""
     knapp = " ".join((text or "").strip().split())
     match = re.search(
         r"(?:mit\s+dem\s+titel|mit\s+titel|namens|titel)\s+(.+?)"
@@ -740,9 +743,22 @@ def dokument_titel_aus(text: str) -> str:
         knapp,
         flags=re.IGNORECASE,
     )
-    titel = match.group(1).strip(" \\t.,!?;:\"'") if match else ""
+    titel = match.group(1).strip(" \t.,!?;:\"'") if match else ""
     if not titel:
-        titel = "Neues Dokument"
+        quoted = re.search(r"[\u201e\"]([^\u201c\"]{3,100})[\u201c\"]", knapp)
+        if quoted:
+            titel = quoted.group(1).strip()
+        else:
+            work = re.search(
+                r"(?:buch(?:es)?|werk|roman)\s+(.+?)(?:\s+(?:von|als|und|mit)\b|[.!?]?$)",
+                knapp,
+                flags=re.IGNORECASE,
+            )
+            titel = work.group(1).strip(" \t.,!?;:\"'") if work else ""
+    if not titel:
+        titel = "Ausführliche Zusammenfassung"
+    if "zusammenfass" in knapp.casefold() and "zusammenfass" not in titel.casefold():
+        titel = "Zusammenfassung: " + titel
     return titel[:120]
 
 
