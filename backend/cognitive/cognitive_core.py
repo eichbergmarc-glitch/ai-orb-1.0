@@ -363,7 +363,7 @@ class CognitiveCore:
         # werden als Arbeitsmaterial an den zentralen Orchestrator übergeben;
         # dieser bleibt für die Antwort und freigegebene Werkzeuge zuständig.
         if self._agents is not None and any(
-            engine in {"news", "document"} for engine in distribution.engines
+            engine in {"news", "document", "history"} for engine in distribution.engines
         ):
             try:
                 agent_result = await self._agents.handle(
