@@ -959,6 +959,26 @@ class Runtime:
             )
             return False
 
+    async def _run_startup_selftest(self) -> None:
+        """Fuehrt den Prueflauf nur nach einem geaenderten Quellstand aus."""
+        from backend.system.startup_selftest import StartupSelfTest
+
+        runner = StartupSelfTest()
+        result = await runner.run_if_changed(
+            agents=self.agents,
+            tools=self.tools,
+            providers=self.providers,
+            event_bus=self.event_bus,
+        )
+        self.startup_selftest_result = result
+        if not bool(result.get("passed", False)):
+            self.startfehler["Systemtest"] = str(
+                result.get("summary")
+                or "Der letzte System-Selbsttest meldet mindestens einen Fehler."
+            )
+        else:
+            self.startfehler.pop("Systemtest", None)
+
     async def _boot(self) -> None:
         """Führt alle asynchronen Startschritte aus."""
 
@@ -969,7 +989,10 @@ class Runtime:
             self.startfehler.pop(_schrittname, None)
 
         await self._schritt("Anbieter", self.providers.start())
-        await self._schritt("Agenten", self.agents.test_all())
+        # Der vollstaendige Selbsttest laeuft nur beim ersten Start nach
+        # einer Code-/Renderer-/Konfigurationsaenderung. Unveraenderte
+        # Starts stellen nur die bereits bestandenen Agenten wieder her.
+        await self._schritt("Systemtest", self._run_startup_selftest())
         await self._schritt("Fertigkeiten", self.skills.load_active())
         await self._schritt("Erweiterungen", self.plugins.load_enabled())
 
