@@ -126,6 +126,28 @@ class StartupSelfTest:
                 ),
             }
 
+    async def _test_presentation_tool(self) -> dict[str, Any]:
+        from backend.tools.studium_tools import FolienZeigen
+
+        result = await FolienZeigen(None).execute({
+            "titel": "Synapse Präsentationstest",
+            "folien": [{
+                "titel": "Dekolonisierung – Zeitachse",
+                "punkte": [
+                    "Koloniale Expansion",
+                    "Antikoloniale Bewegungen",
+                    "Unabhängigkeit",
+                ],
+                "animation": "zeitstrahl",
+            }],
+            "_selftest": True,
+        })
+        return {
+            "name": "Präsentationswerkzeug",
+            "passed": bool(result.ok),
+            "detail": str(result.output if result.ok else result.error),
+        }
+
     @staticmethod
     def _test_animation() -> dict[str, Any]:
         from backend.studium.praesentation import Folie, Praesentation
@@ -195,10 +217,11 @@ class StartupSelfTest:
             })
         try:
             checks.append(self._test_animation())
+            checks.append(await self._test_presentation_tool())
         except Exception as error:  # noqa: BLE001
-            logger.exception("Animations-Selbsttest fehlgeschlagen.")
+            logger.exception("Präsentations-Selbsttest fehlgeschlagen.")
             checks.append({
-                "name": "Präsentationsanimation",
+                "name": "Präsentationswerkzeug",
                 "passed": False,
                 "detail": f"{type(error).__name__}: {error}",
             })
