@@ -44,7 +44,7 @@ ENGINE_FOR_INTENT: dict[str, str] = {
     intents.SYSTEM_STATUS: "desktop",
     intents.PROJECT: "memory",
     intents.TASK: "memory",
-    intents.DOCUMENT: "research",
+    intents.DOCUMENT: "document",
     intents.PLUGIN: "evolution",
     intents.TRANSPARENCY: "conversation",
     intents.QUESTION: "conversation",
@@ -133,6 +133,19 @@ class CognitiveOrchestrator:
                     )
                 ],
                 engines=["conversation"],
+                parallel=False,
+            )
+
+        # Aktuelle Nachrichten sind ein eigener Fachauftrag und nicht bloß allgemeine Recherche.
+        news_terms = (
+            "aktuelle nachrichten", "neueste nachrichten", "nachrichten heute",
+            "was gibt es neues", "was ist heute passiert", "tagesaktuelle",
+            "aktuelle entwicklungen", "news heute", "schlagzeilen",
+        )
+        if any(term in text.casefold() for term in news_terms):
+            return Distribution(
+                subtasks=[SubTask(text=text.strip(), engine="news", order=0)],
+                engines=["news"],
                 parallel=False,
             )
 
