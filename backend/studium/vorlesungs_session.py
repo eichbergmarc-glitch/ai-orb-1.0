@@ -369,7 +369,10 @@ class VorlesungsSession:
     #: die bisher fehlte: Wer ein Thema nennt, will eine neue Vorlesung.
     _THEMA_GENANNT = re.compile(
         r"\w*(?:vorl(?:es|aes|ass|eis)\w*|vortrag|seminar)\b"
-        r"(?:\s+\w+){0,2}?\s+(?:ueber|zu|zum|zur|in|thema)\s+\w+"
+        # Natürliche Bitten können mehrere Wörter zwischen Lehrwort
+        # und Themenpräposition enthalten ("eine ausführliche Vorlesung
+        # speziell für Einsteiger über ...").
+        r"(?:\s+\w+){0,5}?\s+(?:ueber|zu|zum|zur|in|thema)\s+\w+"
     )
     _LEHRVERB_GENANNT = re.compile(
         r"\b(?:dozier\w*|referier\w*|unterricht\w*|lehr\w*|trag\w*\s+vor)\b"
@@ -546,6 +549,22 @@ class VorlesungsSession:
 
         # --- 2. ausdruecklich etwas Neues ---------------------------------
         if self._NEUANFANG.search(klein) and (hat_lehrwort or "neues thema" in klein):
+            self._gewuenschtes_fach = ""
+            return "start"
+
+        # Ein klar benanntes Thema beginnt eine neue Vorlesung.
+        # Diese Prüfung steht vor den allgemeinen Fortsetzungsregeln:
+        # Nur ein ausdrückliches "weiter/fahre fort" darf danach noch
+        # einen gespeicherten Stand auswählen.
+        explizites_thema = bool(
+            self._THEMA_GENANNT.search(klein)
+            or self._LEHRVERB_GENANNT.search(klein)
+        )
+        ausdruecklich_fortsetzen = (
+            any(wendung in klein for wendung in self._FORTSETZEN)
+            or bool(self._FORT_LOSE.search(klein))
+        )
+        if hat_lehrwort and explizites_thema and not ausdruecklich_fortsetzen:
             self._gewuenschtes_fach = ""
             return "start"
 
