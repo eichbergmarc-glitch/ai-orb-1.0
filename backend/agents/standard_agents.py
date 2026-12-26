@@ -80,11 +80,17 @@ class LlmAgent(BaseAgent):
         try:
             response = await self._providers.chat(
                 [
-                    ChatMessage(role="system", content=self.system_prompt),
-                    ChatMessage(role="user", content="Antworte mit genau: TEST OK"),
+                    ChatMessage(
+                        role="system",
+                        content=(
+                            self.system_prompt[:600]
+                            + "\\nDies ist nur ein kurzer Verbindungstest. Antworte exakt: TEST OK."
+                        ),
+                    ),
+                    ChatMessage(role="user", content="TEST OK"),
                 ],
                 preferred=self._preferred_provider(),
-                max_tokens=48,
+                max_tokens=16,
                 free_only=True,
             )
             passed = bool(str(response.text or "").strip())
