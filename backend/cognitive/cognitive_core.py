@@ -419,6 +419,15 @@ class CognitiveCore:
                             "für die vom Benutzer gewünschte Word-/PDF-Datei. "
                             "Rufe das passende freigegebene Dateierstellungswerkzeug auf."
                         )
+                    if "research" in distribution.engines:
+                        extra_context += (
+                            "\n\nFACHRECHERCHE: Nutze die oben gelieferten tatsächlichen "
+                            "Fachquellen und Fundstellen für den Vortrag. Trenne belegte "
+                            "Fakten von Interpretationen und nenne die Quellen knapp. "
+                            "Rufe 'quellen_einarbeiten' NICHT auf: Dieses Werkzeug importiert "
+                            "bereits gesammelte Quellen und ersetzt keine Recherche. "
+                            "Nur bei einem ausdrücklichen Importauftrag verwenden."
+                        )
                     if "visualization" in distribution.engines:
                         extra_context += (
                             "\n\nVISUALISIERUNGSAUFTRAG: Erzeuge aus dem Plan eine passende "
