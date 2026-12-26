@@ -23,13 +23,9 @@ logger = get_logger(__name__)
 class LlmAgent(BaseAgent):
     """Gemeinsame Basis für alle Agenten, die ein Sprachmodell nutzen."""
 
-    #: Welches Modell dieser Agent bevorzugt (Providername, z.B.
-    #: ``"claude_code"`` oder ``"ollama"``). Leer = der gerade aktive
-    #: Provider. Wird beim Bau aus der Konfiguration (``agents.modelle``)
-    #: gesetzt und ist der Kern der Aufgabenverteilung: Laufen mehrere
-    #: Agenten gleichzeitig, koennen sie so auf VERSCHIEDENEN Modellen
-    #: arbeiten (Claude UND lokal) und damit wirklich parallel - statt sich
-    #: hintereinander am selben Modell anzustellen.
+    #: Aufgabenspezifische kostenlose Modellroute. ProviderManager
+    #: laesst bei Subagenten ausschliesslich lokale oder explizit kostenlose
+    #: Provider zu; bezahlte Modelle bleiben auch als Fallback gesperrt.
     bevorzugtes_modell: str = ""
     #: Offline-Zuordnung. Sie wird nur verwendet, wenn der Provider-Manager
     #: den lokalen Betrieb bestaetigt; im Onlinebetrieb bleibt die obige
