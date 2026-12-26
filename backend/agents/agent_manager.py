@@ -236,7 +236,23 @@ class AgentManager:
         Ein Agent gilt erst nach bestandenem Test als einsatzbereit.
         """
 
-        reports = [await self.registry.self_test(name) for name in self.registry.names()]
+        # Zuerst einen kurzen Modellaufruf ausführen. Das wärmt lokale
+        # Inferenzserver auf, bevor spezialisierte Agenten ihre Aufgaben prüfen.
+        prioritaet = {
+            "conversation": 0,
+            "reasoning": 1,
+            "history": 2,
+            "coding": 3,
+            "document": 4,
+            "visualization": 5,
+            "research": 6,
+            "news": 7,
+        }
+        namen = sorted(
+            self.registry.names(),
+            key=lambda name: (prioritaet.get(name, 20), name),
+        )
+        reports = [await self.registry.self_test(name) for name in namen]
         failed = [report["agent"] for report in reports if not report["passed"]]
         if failed:
             logger.warning("Agenten mit fehlgeschlagenem Selbsttest: %s", ", ".join(failed))
