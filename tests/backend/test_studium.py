@@ -752,3 +752,25 @@ def test_die_interessen_des_benutzers_stehen_auf_der_karte():
 
     ges = feld("geschichte")
     assert ges.thema("ges-julikrise") is not None
+
+
+
+def test_doppelspalt_animation_enthaelt_interferenzmodell():
+    from backend.studium.praesentation import _animation_html
+
+    html = _animation_html("doppelspalt")
+    assert "Doppelspalt" in html
+    assert "Detektorschirm" in html
+    assert "Interferenz" in html
+    assert "prefers-reduced-motion" in html
+    assert "schematisch" in html.lower()
+
+
+def test_zeitstrahl_animation_ist_barrierearm_und_lesbar():
+    from backend.studium.praesentation import _animation_html
+
+    html = _animation_html("zeitstrahl")
+    assert "Ausgangslage" in html
+    assert "Wendepunkt" in html
+    assert "Folgen" in html
+    assert "prefers-reduced-motion" in html
