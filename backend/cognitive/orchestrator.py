@@ -123,6 +123,21 @@ class CognitiveOrchestrator:
         # Desktop-Auftrag verteilt und loesten statt des Vortrags eine
         # Sicherheitsbestaetigung aus.
         if ist_vorlesungssegment(text):
+            # Historische Erstabschnitte muessen den Visualisierungs-Agenten
+            # erreichen; sonst bleibt die Animation im normalen Vortragsweg.
+            if "[AI-ORB:VISUALISIERUNG]" in text:
+                return Distribution(
+                    subtasks=[
+                        SubTask(
+                            text=text.strip(),
+                            engine="visualization",
+                            order=0,
+                            parallel_safe=False,
+                        )
+                    ],
+                    engines=["visualization"],
+                    parallel=False,
+                )
             return Distribution(
                 subtasks=[
                     SubTask(
@@ -131,6 +146,10 @@ class CognitiveOrchestrator:
                         order=0,
                         parallel_safe=True,
                     )
+                ],
+                engines=["conversation"],
+                parallel=False,
+            )
                 ],
                 engines=["conversation"],
                 parallel=False,
