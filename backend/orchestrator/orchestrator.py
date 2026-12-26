@@ -2361,8 +2361,8 @@ class Orchestrator:
         dokument_agent_inhalt = ""
         if extra_context:
             dokument_match = re.search(
-                r"(?s)\\[AI-ORB-DOKUMENT-INHALT-BEGIN\\]\\s*(.*?)\\s*"
-                r"\\[AI-ORB-DOKUMENT-INHALT-END\\]",
+                r"(?s)\[AI-ORB-DOKUMENT-INHALT-BEGIN\]\s*(.*?)\s*"
+                r"\[AI-ORB-DOKUMENT-INHALT-END\]",
                 str(extra_context),
             )
             if dokument_match:
