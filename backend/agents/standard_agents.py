@@ -120,7 +120,6 @@ class ResearchAgent(LlmAgent):
         import asyncio
 
         from backend.research.offene_quellen import (
-            OffeneQuelleFehler,
             crossref_suchen,
             openalex_suchen,
         )
