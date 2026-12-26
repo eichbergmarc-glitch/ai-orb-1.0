@@ -187,7 +187,7 @@ class CognitiveOrchestrator:
         # belastbare Fachquellen UND eine passende visuelle Planung. Beide
         # Spezialisten erhalten denselben konkreten Themenauftrag.
         lehrveranstaltung = bool(re.search(
-            r"\\b(?:vorlesung|vortrag|seminar)\\b.{0,100}\\b(?:über|ueber|zu|zum|zur|thema)\\b",
+            r"\b(?:vorlesung|vortrag|seminar)\b.{0,100}\b(?:über|ueber|zu|zum|zur|thema)\b",
             text,
             re.IGNORECASE,
         ))
