@@ -23,6 +23,8 @@ from backend.agents.history_agent.agent import HistoryProfessorAgent
 from backend.agents.standard_agents import (
     CodingAgent,
     ConversationAgent,
+    DocumentAgent,
+    NewsAgent,
     DesktopAgent,
     EvolutionAgent,
     MemoryAgent,
@@ -44,6 +46,8 @@ _DEFAULT_PERMISSIONS: dict[str, list[str]] = {
     "desktop": ["file_read", "system_commands"],
     "memory": ["file_read", "file_write", "database"],
     "research": ["internet"],
+    "news": ["internet"],
+    "document": [],
     "history": ["internet"],
     "coding": ["file_read"],
     "vision": ["screen_capture"],
@@ -133,6 +137,8 @@ class AgentManager:
             ConversationAgent(provider_manager),
             ReasoningAgent(provider_manager),
             ResearchAgent(provider_manager),
+            NewsAgent(provider_manager),
+            DocumentAgent(provider_manager),
             # Der Geschichtsagent ist die Historical Professor & Mentor
             # Engine: sokratisches Lehren, Quellenkritik, Forschungsfragen,
             # Arbeitsbetreuung, Prüfung, Debatte – mit langfristigem
