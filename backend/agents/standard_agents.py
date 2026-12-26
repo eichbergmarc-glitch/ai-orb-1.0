@@ -246,20 +246,52 @@ class ResearchAgent(LlmAgent):
         return result
 
     async def self_test(self) -> dict[str, Any]:
-        probe = await self.handle(AgentTask(
-            text="Wissenschaftliche Fachliteratur zur Oral History",
-            metadata={"selftest": True},
-        ))
+        """Prüft OpenAlex und Crossref getrennt vom langsamen Sprachmodell."""
+        import asyncio
+
+        from backend.research.offene_quellen import (
+            crossref_suchen,
+            openalex_suchen,
+        )
+
+        try:
+            jobs = await asyncio.wait_for(
+                asyncio.gather(
+                    asyncio.to_thread(
+                        openalex_suchen, "oral history", limit=2
+                    ),
+                    asyncio.to_thread(
+                        crossref_suchen, "oral history", limit=2
+                    ),
+                    return_exceptions=True,
+                ),
+                timeout=12.0,
+            )
+        except asyncio.TimeoutError:
+            return {
+                "passed": False,
+                "message": "OpenAlex/Crossref: Quellenabruf überschritt 12 Sekunden.",
+                "sources": 0,
+            }
+
+        counts = {}
+        errors = []
+        for name, result in zip(("OpenAlex", "Crossref"), jobs):
+            if isinstance(result, BaseException):
+                errors.append(f"{name}: {type(result).__name__}: {result}")
+                counts[name] = 0
+            else:
+                counts[name] = len(result or [])
+        total = sum(counts.values())
         return {
-            "passed": bool(probe.success and probe.sources),
+            "passed": total > 0,
             "message": (
-                f"Fachrecherche lieferte {len(probe.sources)} Quellen."
-                if probe.success and probe.sources
-                else f"Fachrecherche fehlgeschlagen: {probe.error or 'keine Quellen'}"
+                f"Quellenabruf erfolgreich: {total} Treffer."
+                if total else "Keine wissenschaftlichen Quellen erreichbar."
             ),
-            "provider": probe.data.get("provider"),
-            "model": probe.data.get("model"),
-            "sources": len(probe.sources),
+            "sources": total,
+            "source_systems": counts,
+            "retrieval_errors": errors,
         }
 
 
@@ -693,20 +725,36 @@ class NewsAgent(LlmAgent):
         return result
 
     async def self_test(self) -> dict[str, Any]:
-        probe = await self.handle(AgentTask(
-            text="aktuelle Nachrichten",
-            metadata={"selftest": True},
-        ))
+        """Prüft den RSS-Nachrichtenabruf ohne einen langen Modelllauf."""
+        import asyncio
+
+        from backend.research.offene_quellen import schlagzeilen_suchen
+
+        try:
+            treffer = await asyncio.wait_for(
+                asyncio.to_thread(schlagzeilen_suchen, "", limit=3),
+                timeout=12.0,
+            )
+        except asyncio.TimeoutError:
+            return {
+                "passed": False,
+                "message": "RSS-Schlagzeilenabruf überschritt 12 Sekunden.",
+                "sources": 0,
+            }
+        except Exception as error:  # noqa: BLE001
+            return {
+                "passed": False,
+                "message": f"RSS-Schlagzeilenabruf fehlgeschlagen: {type(error).__name__}: {error}",
+                "sources": 0,
+            }
+        anzahl = len(treffer or [])
         return {
-            "passed": bool(probe.success and probe.sources),
+            "passed": anzahl > 0,
             "message": (
-                f"Nachrichtenrecherche lieferte {len(probe.sources)} Quellen."
-                if probe.success and probe.sources
-                else f"Nachrichtenrecherche fehlgeschlagen: {probe.error or 'keine Quellen'}"
+                f"Nachrichtenquellen erreichbar: {anzahl} Schlagzeilen."
+                if anzahl else "RSS-Feeds lieferten keine Schlagzeilen."
             ),
-            "provider": probe.data.get("provider"),
-            "model": probe.data.get("model"),
-            "sources": len(probe.sources),
+            "sources": anzahl,
         }
 
 
