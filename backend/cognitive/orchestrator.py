@@ -150,10 +150,6 @@ class CognitiveOrchestrator:
                 engines=["conversation"],
                 parallel=False,
             )
-                ],
-                engines=["conversation"],
-                parallel=False,
-            )
 
         # Explizite Analyse- und Planungsauftraege gehoeren zum Reasoning-Agenten.
         reasoning_terms = (
