@@ -397,6 +397,14 @@ class CognitiveCore:
                             "'doppelspalt' oder 'zeitstrahl' im Feld animation. "
                             "Kennzeichne vereinfachte Modelle als schematisch."
                         )
+                    if "vision" in distribution.engines:
+                        extra_context += (
+                            "\n\nBILDSCHIRMAUSWERTUNG: Die freigegebene Aufnahme und Auswertung "
+                            "wurde bereits durch die VisionEngine erledigt. Nutze das Ergebnis "
+                            "oben. Fordere keine zweite Aufnahme an und rufe kein weiteres "
+                            "Bildschirm-Werkzeug auf, sofern der Benutzer nicht ausdrücklich "
+                            "eine neue Aufnahme verlangt."
+                        )
             except Exception:  # noqa: BLE001 - Spezialagenten dürfen den Hauptweg nicht stoppen.
                 logger.exception("Spezialisierter Agent fehlgeschlagen; Hauptweg übernimmt.")
 
