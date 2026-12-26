@@ -55,7 +55,12 @@ class LlmAgent(BaseAgent):
                 preferred = self.lokales_modell or (
                     local_selector("main") if callable(local_selector) else preferred
                 )
-            response = await self._providers.chat(messages, preferred=preferred)
+            response = await self._providers.chat(
+                messages,
+                preferred=preferred,
+                free_only=True,
+                max_tokens=48 if task.metadata.get("selftest") else None,
+            )
         except ProviderError as error:
             return AgentResult(
                 agent=self.name,
@@ -70,6 +75,32 @@ class LlmAgent(BaseAgent):
             response=response.text,
             data={"provider": response.provider, "model": response.model},
         )
+
+    async def self_test(self) -> dict[str, Any]:
+        """Prüft den echten Modellzugriff über nachweislich kostenlose Provider."""
+        try:
+            response = await self._providers.chat(
+                [
+                    ChatMessage(role="system", content=self.system_prompt),
+                    ChatMessage(role="user", content="Antworte mit genau: TEST OK"),
+                ],
+                preferred=self.bevorzugtes_modell or None,
+                max_tokens=48,
+                free_only=True,
+            )
+            passed = bool(str(response.text or "").strip())
+            return {
+                "passed": passed,
+                "message": "Kostenloser Modellaufruf erfolgreich." if passed
+                    else "Der kostenlose Provider lieferte keinen Text.",
+                "provider": response.provider,
+                "model": response.model,
+            }
+        except Exception as error:  # noqa: BLE001
+            return {
+                "passed": False,
+                "message": f"Kein kostenloser Modellaufruf möglich: {error}",
+            }
 
 
 class ConversationAgent(LlmAgent):
