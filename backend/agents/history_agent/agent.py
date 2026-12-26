@@ -80,6 +80,8 @@ class HistoryProfessorAgent(BaseAgent):
         "internet",
     )
     system_prompt = professor_engine.PERSONA
+    bevorzugtes_modell: str = ""
+    lokales_modell: str = ""
 
     def __init__(self, provider_manager: Any) -> None:
         super().__init__()
@@ -163,7 +165,17 @@ class HistoryProfessorAgent(BaseAgent):
         messages.append(ChatMessage(role="user", content=text))
 
         try:
-            response = await self._providers.chat(messages, free_only=True)
+            preferred = self.bevorzugtes_modell or None
+            if bool(getattr(self._providers, "local_routing_active", False)):
+                local_selector = getattr(self._providers, "local_provider_for", None)
+                preferred = self.lokales_modell or (
+                    local_selector("main") if callable(local_selector) else preferred
+                )
+            response = await self._providers.chat(
+                messages,
+                preferred=preferred,
+                free_only=True,
+            )
         except ProviderError as error:
             return AgentResult(
                 agent=self.name,
@@ -194,6 +206,7 @@ class HistoryProfessorAgent(BaseAgent):
                     ChatMessage(role="system", content=self.system_prompt),
                     ChatMessage(role="user", content="Antworte mit genau: PROFESSOR OK"),
                 ],
+                preferred=self.bevorzugtes_modell or None,
                 max_tokens=48,
                 free_only=True,
             )
