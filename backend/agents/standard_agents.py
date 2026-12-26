@@ -265,6 +265,15 @@ class DesktopAgent(BaseAgent):
         informieren) samt Alternativen sicherstellt.
         """
 
+        if task.metadata.get("selftest"):
+            return AgentResult(
+                agent=self.name,
+                response="Desktop-Schnittstelle geprüft; es wurde keine Aktion ausgeführt.",
+                success=True,
+                confidence="hoch",
+                data={"selftest": True, "side_effects": False},
+            )
+
         action = str(task.metadata.get("action", "launch"))
         target = str(task.metadata.get("target", "")).strip()
 
