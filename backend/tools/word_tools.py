@@ -52,6 +52,20 @@ def _table_xml(rows: list[list[str]]) -> str:
     return "".join(out)
 
 
+def _word_body_text_after_toc(root: ET.Element) -> str:
+    """Liest ausschließlich den sichtbaren Haupttext hinter dem TOC-Feld."""
+    ns = "{http://schemas.openxmlformats.org/wordprocessingml/2006/main}"
+    collecting = False
+    parts: list[str] = []
+    for node in root.iter():
+        if node.tag == f"{ns}fldChar" and node.attrib.get(f"{ns}fldCharType") == "end":
+            collecting = True
+            continue
+        if collecting and node.tag == f"{ns}t" and node.text:
+            parts.append(node.text)
+    return " ".join(parts).strip()
+
+
 def _document_xml(title: str, content: str, sources: str = "") -> str:
     # Wissenschaftliche Grundstruktur: separates Titelblatt, automatisch
     # aktualisierbares Inhaltsverzeichnis und anschliessender Haupttext.
@@ -259,11 +273,23 @@ class CreateWordTool(Tool):
                 xml_inhalt = pruefung.read("word/document.xml")
             wurzel = ET.fromstring(xml_inhalt)
             gespeicherter_text = "".join(wurzel.itertext()).strip()
+            haupttext = _word_body_text_after_toc(wurzel)
             erwartete_mindestlaenge = min(80, max(20, int(len(content) * 0.5)))
-            if len(gespeicherter_text) < erwartete_mindestlaenge:
+            erwartete_woerter = set(re.findall(r"[^\\W_]{3,}", content.casefold()))
+            gespeicherte_woerter = set(re.findall(r"[^\\W_]{3,}", haupttext.casefold()))
+            wortabdeckung = (
+                len(erwartete_woerter & gespeicherte_woerter) / len(erwartete_woerter)
+                if erwartete_woerter else 0.0
+            )
+            if (
+                len(gespeicherter_text) < erwartete_mindestlaenge
+                or len(haupttext) < erwartete_mindestlaenge
+                or wortabdeckung < 0.65
+            ):
                 temporary.unlink(missing_ok=True)
                 return ToolResult.failure(
-                    "Die Word-Datei enthaelt nach dem Schreiben nicht den erwarteten Inhalt. "
+                    "Die Word-Datei enthält im Hauptteil nicht den angeforderten Inhalt "
+                    f"(Haupttext {len(haupttext)} Zeichen, Wortabdeckung {wortabdeckung:.0%}). "
                     "Die Datei wurde deshalb nicht als erfolgreich gespeichert."
                 )
             temporary.replace(path)
