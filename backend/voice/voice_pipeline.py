@@ -1616,10 +1616,7 @@ class VoicePipeline:
                 return
 
             if self._processing or self._turn_claimed:
-                # Ein kurzes "Stop" bricht den LAUFENDEN Auftrag ab - das
-                # war das Loch, durch das jedes "Stop" während des Denkens
-                # fiel: Die Äußerung wurde hier kommentarlos verworfen, der
-                # Orb dachte weiter und redete Sekunden später los.
+                # Stop hat immer Vorrang, auch waehrend das Modell denkt.
                 if await self._ist_kurzer_stop(path, duration):
                     logger.info(
                         "Stop-Wort während der Verarbeitung – der laufende "
@@ -1627,10 +1624,11 @@ class VoicePipeline:
                     )
                     self.verarbeitung_abbrechen()
                     return
-                # Während eine Anweisung läuft, wird die nächste verworfen.
-                # Zwei gleichzeitige Aufträge würden nur durcheinandergehen.
-                logger.debug("Äußerung übergangen – es läuft bereits eine.")
-                return
+                # Einen ausdruecklichen neuen Vorlesungsauftrag waehrend
+                # einer laufenden Vorlesung bis zur Transkription durchlassen.
+                if not self._vorlesung_laeuft():
+                    logger.debug("Äußerung übergangen – es läuft bereits eine.")
+                    return
 
             # Wird gerade die Stimme gelernt, ist diese Aufnahme eine Probe
             # und keine Anweisung.
@@ -1869,12 +1867,26 @@ class VoicePipeline:
                         "der laufende Auftrag wird abgebrochen."
                     )
                     self.verarbeitung_abbrechen()
+                    return
+                neuer_vortrag = (
+                    self._vorlesung_laeuft()
+                    and self._vorlesung.befehl(transcript.text) == "start"
+                )
+                if neuer_vortrag:
+                    logger.info(
+                        "Neuer Vorlesungsauftrag waehrend laufender Vorlesung "
+                        "erkannt – alter Abschnitt wird abgebrochen."
+                    )
+                    laufende_antwort = self._antwort_task
+                    self.verarbeitung_abbrechen()
+                    if laufende_antwort is not None and laufende_antwort is not asyncio.current_task():
+                        await asyncio.gather(laufende_antwort, return_exceptions=True)
                 else:
                     logger.info(
                         "Spaeteres Hoerfenster nicht parallel gestartet; "
                         "der laufende Auftrag bleibt eindeutig."
                     )
-                return
+                    return
 
             # Atomar fuer diese Ereignisschleife reservieren: Bis zum
             # naechsten ``await`` kann kein zweites Hoerfenster dazwischen.
