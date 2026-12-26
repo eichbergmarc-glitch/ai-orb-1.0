@@ -239,11 +239,28 @@ class StartupSelfTest:
                 "detail": f"{type(error).__name__}: {error}",
             })
 
+        getestete_agenten = {
+            str(item.get("agent", "")) for item in agent_reports if item.get("agent")
+        }
+        erforderliche_agenten = {
+            "conversation", "reasoning", "research", "news", "document",
+            "visualization", "history", "coding", "desktop", "vision",
+            "voice", "memory", "evolution",
+        }
+        fehlende_agenten = sorted(erforderliche_agenten - getestete_agenten)
+        checks.append({
+            "name": "Subagentenregistrierung",
+            "passed": not fehlende_agenten,
+            "detail": "Alle 13 Kernagenten registriert."
+                if not fehlende_agenten
+                else "Nicht registriert: " + ", ".join(fehlende_agenten),
+        })
+
         try:
             tool_names = set(tools.names())
         except Exception:
             tool_names = set()
-        for required in ("word_erstellen", "folien_zeigen"):
+        for required in ("word_erstellen", "folien_zeigen", "forschungslauf_starten"):
             checks.append({
                 "name": f"Werkzeug {required}",
                 "passed": required in tool_names,
