@@ -13,6 +13,7 @@ from __future__ import annotations
 SYSTEM_READY = "system.ready"
 SYSTEM_SHUTDOWN = "system.shutdown"
 SYSTEM_ERROR = "system.error"
+SYSTEM_SELFTEST_COMPLETED = "system.selftest.completed"
 
 # --- Audio (vorbereitet für spätere Phasen) -----------------------------
 AUDIO_RECORDED = "audio.recorded"
