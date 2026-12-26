@@ -262,6 +262,36 @@ def test_cognitive_orchestrator_routes_explicit_visual_requests():
     assert result.engines == ["visualization"]
 
 
+def test_cognitive_orchestrator_uses_main_conversation_for_normal_lecture():
+    from backend.cognitive.orchestrator import CognitiveOrchestrator
+
+    router = CognitiveOrchestrator(classifier=None)
+    result = router.distribute("Starte eine Vorlesung über die Inkas")
+
+    assert result.engines == ["conversation"]
+    assert result.parallel is False
+
+
+def test_cognitive_orchestrator_adds_research_only_when_requested_for_lecture():
+    from backend.cognitive.orchestrator import CognitiveOrchestrator
+
+    router = CognitiveOrchestrator(classifier=None)
+    result = router.distribute("Starte eine Vorlesung über die Inkas mit Quellen")
+
+    assert result.engines == ["research"]
+    assert result.parallel is False
+
+
+def test_cognitive_orchestrator_adds_visualization_only_when_requested_for_lecture():
+    from backend.cognitive.orchestrator import CognitiveOrchestrator
+
+    router = CognitiveOrchestrator(classifier=None)
+    result = router.distribute("Starte eine Vorlesung über die Inkas mit einer Animation")
+
+    assert result.engines == ["visualization"]
+    assert result.parallel is False
+
+
 def test_cognitive_orchestrator_does_not_visualize_every_quantum_question():
     from backend.cognitive.orchestrator import CognitiveOrchestrator
     from backend.orchestrator.intent_classifier import IntentResult
