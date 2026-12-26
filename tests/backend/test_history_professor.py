@@ -306,9 +306,11 @@ class _FakeProvider:
 
     def __init__(self) -> None:
         self.prompts: list[str] = []
+        self.messages = []
 
     async def chat(self, messages, **kwargs):
         self.prompts.append(messages[0].content)
+        self.messages.append(messages)
 
         class _Antwort:
             text = "Eine Antwort des Professors."
@@ -360,3 +362,30 @@ def test_agent_haelt_den_laufenden_modus(tmp_path, monkeypatch):
 
     asyncio.run(agent.handle(AgentTask(text="Die Bauern waren unzufrieden.")))
     assert agent._mode == "quellenkritik", "Der Vorgang wurde durch eine Antwort beendet."
+
+
+def test_neue_vorlesung_beendet_alte_debatte_und_sperrt_das_thema(tmp_path, monkeypatch):
+    import backend.agents.history_agent.agent as modul
+
+    monkeypatch.setattr(modul, "LearningProfile", lambda: LearningProfile(tmp_path / "lp.json"))
+    monkeypatch.setattr(modul, "MentorEngine", lambda: MentorEngine(tmp_path / "projekte"))
+
+    provider = _FakeProvider()
+    agent = modul.HistoryProfessorAgent(provider)
+    agent._mode = "debatte"
+
+    asyncio.run(agent.handle(AgentTask(
+        text="Halte eine Vorlesung über die Kolonialisierung."
+    )))
+
+    assert agent._mode == "erklaeren"
+    assert any(
+        "VERBINDLICHES VORLESUNGSTHEMA: Kolonialisierung" in message.content
+        for messages in provider.messages for message in messages
+    )
+
+
+def test_interner_vorlesungsabschnitt_liest_thema_aus_marker():
+    from backend.agents.history_agent.agent import _vorlesungsthema
+
+    assert _vorlesungsthema("[AI-ORB:VORLESUNG]\nThema: Kolonialisierung\nAbschnitt: 1") == "Kolonialisierung"
