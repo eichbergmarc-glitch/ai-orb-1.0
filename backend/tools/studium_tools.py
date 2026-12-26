@@ -395,10 +395,13 @@ class FolienZeigen(Tool):
                 eintrag.get("punkte") or [],
             )
             bildpfad, nachweis = "", ""
+            animation = str(eintrag.get("animation", "") or "").strip().lower()
+            if animation not in ("doppelspalt", "zeitstrahl"):
+                animation = ""
             begriff = str(eintrag.get("bild", "") or "").strip()
-            if not begriff and punkte:
+            if not animation and not begriff and punkte:
                 begriff = folientitel or " ".join(punkte[:2])
-            if begriff and gesucht < max_bilder:
+            if not animation and begriff and gesucht < max_bilder:
                 kontext = f"{folientitel}. {' '.join(punkte)}"
                 bildpfad, nachweis = await asyncio.to_thread(
                     _bild_besorgen,
@@ -409,11 +412,12 @@ class FolienZeigen(Tool):
                 gesucht += 1
             zitat = str(eintrag.get("zitat", "") or "").strip()
             p.hinzufuegen(Folie(
-                art="zitat" if zitat else ("bild" if bildpfad and not punkte else "inhalt"),
+                art="animation" if animation else ("zitat" if zitat else ("bild" if bildpfad and not punkte else "inhalt")),
                 titel=folientitel,
                 punkte=punkte,
                 bild=bildpfad,
                 bildnachweis=nachweis,
+                animation=animation,
                 zitat=zitat,
                 quelle=str(eintrag.get("quelle", "") or "").strip(),
             ))
