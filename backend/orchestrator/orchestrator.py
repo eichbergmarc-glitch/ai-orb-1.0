@@ -109,9 +109,9 @@ def _dokument_mindestlaenge(auftrag: str) -> int:
     zusammenfassung = any(wort in text for wort in ("zusammenfass", "resümee", "résumé"))
     buchbezug = any(wort in text for wort in ("buch", "roman", "werk", "autor", "schriftsteller"))
     if zusammenfassung and buchbezug:
-        return 6500
-    if zusammenfassung and any(wort in text for wort in ("schriftlich", "ausführlich", "ausfuehrlich")):
         return 5000
+    if zusammenfassung and any(wort in text for wort in ("schriftlich", "ausführlich", "ausfuehrlich")):
+        return 4000
     return 120
 
 
@@ -3444,13 +3444,23 @@ class Orchestrator:
             # erfolgreicher Erstaufruf wird bei Bedarf durch diesen Inhalt ersetzt.
             if len(dokument_inhalt) >= mindestlaenge:
                 letzter_word_lauf = word_erfolge[-1] if word_erfolge else None
-                if letzter_word_lauf is not None and str(
-                    (getattr(letzter_word_lauf, "arguments", {}) or {}).get("inhalt", "") or ""
-                ).strip() == dokument_inhalt:
+                ziel_titel = dokument_titel_aus(text)
+                letzter_titel = str(
+                    (getattr(letzter_word_lauf, "arguments", {}) or {}).get("titel", "") or ""
+                ).strip() if letzter_word_lauf is not None else ""
+                # Auch ein inhaltlich gutes Dokument darf nicht unter dem
+                # generischen Modelltitel "Neues Dokument" liegen bleiben.
+                if (
+                    letzter_word_lauf is not None
+                    and str(
+                        (getattr(letzter_word_lauf, "arguments", {}) or {}).get("inhalt", "") or ""
+                    ).strip() == dokument_inhalt
+                    and letzter_titel.casefold() == ziel_titel.casefold()
+                ):
                     pass
                 else:
                     argumente = {
-                        "titel": dokument_titel_aus(text),
+                        "titel": ziel_titel,
                         "inhalt": dokument_inhalt,
                         "ueberschreiben": True,
                     }
