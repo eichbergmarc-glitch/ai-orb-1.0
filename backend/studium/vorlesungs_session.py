@@ -836,7 +836,7 @@ class VorlesungsSession:
             f"THEMENSPERRE: Die gesamte Vorlesung behandelt ausschließlich "
             f"'{self.stand.thema or self.stand.auftrag}'. Übernimm keine "
             "früheren Themen und wechsle nicht auf ein anderes Fachgebiet. "
-            "dies nicht ausdrücklich Teil dieses Themas ist.\n"
+\n"
             f"{wissens + chr(10) if wissens else ''}"
             f"{anschluss}"
             "Trage den Stoff wie ein ruhiger, fachlich präziser Professor vor. "
