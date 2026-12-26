@@ -182,6 +182,13 @@ class AgentManager:
                 agent.lokales_modell = lokal
             self.add_agent(agent)
 
+    def attach_vision_engine(self, vision_engine: Any) -> None:
+        """Verbindet den Vision-Agenten mit der zentralen, zustimmungsbasierten VisionEngine."""
+        agent = self.registry.get("vision")
+        attach = getattr(agent, "attach_engine", None)
+        if callable(attach):
+            attach(vision_engine)
+
     def add_agent(self, agent: BaseAgent, permissions: list[str] | None = None) -> None:
         """Nimmt einen neuen Agenten in das Team auf.
 
