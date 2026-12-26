@@ -76,7 +76,7 @@ class AgentRegistry:
         if agent.requires_llm:
             passed = bool(agent.system_prompt) and bool(agent.capabilities)
             message = (
-                "Schnittstelle und Prompt sind vollständig."
+                "Schnittstelle, Prompt und Fähigkeiten sind vorhanden; der Modellaufruf wird erst bei einer echten Aufgabe geprüft."
                 if passed
                 else "Prompt oder Fähigkeiten fehlen."
             )
