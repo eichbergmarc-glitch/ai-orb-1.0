@@ -121,7 +121,7 @@ class HistoryProfessorAgent(BaseAgent):
         messages.append(ChatMessage(role="user", content=text))
 
         try:
-            response = await self._providers.chat(messages)
+            response = await self._providers.chat(messages, free_only=True)
         except ProviderError as error:
             return AgentResult(
                 agent=self.name,
@@ -143,6 +143,28 @@ class HistoryProfessorAgent(BaseAgent):
                 "niveau": self.profile.level,
             },
         )
+
+    async def self_test(self) -> dict[str, Any]:
+        """Prueft den Professor mit einem kostenlosen Modell ohne Lernzustand zu veraendern."""
+        try:
+            response = await self._providers.chat(
+                [
+                    ChatMessage(role="system", content=self.system_prompt),
+                    ChatMessage(role="user", content="Antworte mit genau: PROFESSOR OK"),
+                ],
+                max_tokens=48,
+                free_only=True,
+            )
+            passed = bool(str(response.text or "").strip())
+            return {
+                "passed": passed,
+                "message": "Professor-Modell antwortet." if passed
+                    else "Professor-Modell lieferte keinen Text.",
+                "provider": response.provider,
+                "model": response.model,
+            }
+        except Exception as error:  # noqa: BLE001
+            return {"passed": False, "message": f"Professor-Test fehlgeschlagen: {error}"}
 
     # --- Zustandspflege --------------------------------------------------------
 
