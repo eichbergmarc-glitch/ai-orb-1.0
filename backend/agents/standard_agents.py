@@ -363,34 +363,60 @@ class VisionAgent(BaseAgent):
 
 
 class VoiceAgent(BaseAgent):
-    """Verantwortlich für Sprachausgabe, Prosodie, Streaming und Sprachplanung.
-
-    Die Sprachsynthese wird über einen Skill bereitgestellt. Ohne
-    installierten Skill meldet der Agent dies ausdrücklich.
-    """
+    """Bindet den Voice-Agenten an Synapses zentrale VoicePipeline."""
 
     name = "voice"
     description = "Sprachausgabe, Prosodie, Streaming, Sprachplanung"
     capabilities = ("sprachausgabe", "prosodie", "streaming")
     requires_llm = False
-    system_prompt = "Erzeugt gesprochene Ausgabe."
+    system_prompt = "Erzeugt gesprochene Ausgabe über Synapses zentrale Sprachpipeline."
 
     def __init__(self, skill_manager: Any | None = None) -> None:
         super().__init__()
         self._skills = skill_manager
+        self._pipeline: Any | None = None
+
+    def attach_pipeline(self, pipeline: Any) -> None:
+        self._pipeline = pipeline
 
     async def handle(self, task: AgentTask) -> AgentResult:
+        if task.metadata.get("selftest"):
+            ready = self._pipeline is not None and bool(self._pipeline.is_ready())
+            return AgentResult(
+                agent=self.name,
+                success=ready,
+                response=("VoicePipeline ist einsatzbereit." if ready else "VoicePipeline ist nicht einsatzbereit."),
+                error="" if ready else "voice_pipeline_unavailable",
+                data={"selftest": True, "pipeline_connected": self._pipeline is not None},
+            )
+
+        if self._pipeline is not None:
+            success = bool(await self._pipeline.say(task.text))
+            return AgentResult(
+                agent=self.name,
+                response=("Text wurde gesprochen." if success else "Die Sprachausgabe ist fehlgeschlagen."),
+                success=success,
+                confidence="hoch" if success else "niedrig",
+            )
+
         if self._skills is not None and self._skills.has_capability("sprachausgabe"):
-            return await self._skills.invoke("sprachausgabe", {"text": task.text})
+            raw = await self._skills.invoke("sprachausgabe", {"text": task.text})
+            if isinstance(raw, AgentResult):
+                return raw
+            if isinstance(raw, dict):
+                return AgentResult(
+                    agent=self.name,
+                    response=str(raw.get("response") or raw.get("message") or ""),
+                    success=bool(raw.get("success", True)),
+                    data=raw,
+                )
+            return AgentResult(agent=self.name, response=str(raw), success=True)
 
         return AgentResult(
             agent=self.name,
             success=False,
-            response=(
-                "Es ist keine Sprachausgabe installiert. "
-                "Sobald ein Sprachausgabe-Skill eingerichtet ist, kann ich Antworten vorlesen."
-            ),
-            error="no_voice_skill",
+            response="Es ist keine Sprachausgabe installiert.",
+            error="no_voice_pipeline_or_skill",
         )
 
 
