@@ -238,7 +238,7 @@ def _animation_html(kennung: str, punkte: tuple[str, ...] = (), nummer: int = 0)
         .ds .t2{animation-delay:.25s}.ds .t3{animation-delay:.5s}.ds .t4{animation-delay:.75s}.ds .t5{animation-delay:1s}.ds .t6{animation-delay:1.25s}
         .ds .muster{fill:#66c2ff;opacity:.15;animation:aufbau 6s linear infinite}
         @keyframes wellen{0%{opacity:.85;transform:scale(.05)}75%{opacity:.45}100%{opacity:0;transform:scale(5)}}
-        @keyframes treffer{0%,12%{opacity:0;transform:translate(0,0)}18%{opacity:1}82%{opacity:1}100%{opacity:0;transform:translate(520px,0)}}
+        @keyframes treffer{0%,12%{opacity:0;transform:translate(0,0)}18%{opacity:1}82%{opacity:1}100%{opacity:0;transform:translate(715px,0)}}
         @keyframes aufbau{0%,10%{opacity:.05}85%,100%{opacity:.85}}
         @media(prefers-reduced-motion:reduce){.ds *{animation:none!important}.ds .welle{opacity:.35;transform:scale(2)}.ds .teilchen{opacity:1;transform:translate(520px,0)}.ds .muster{opacity:.85}}
         </style><div class='ds'><svg viewBox='0 0 900 390' role='img' aria-label='Schematisches Doppelspaltexperiment: Wellen treffen auf zwei Spalte, dahinter entsteht durch Überlagerung ein Interferenzmuster'>
