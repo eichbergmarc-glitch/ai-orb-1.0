@@ -89,6 +89,20 @@ class AgentManager:
             str(name): str(engine or "")
             for name, engine in (agents_config.get("lokale_modelle", {}) or {}).items()
         }
+        # Subagenten erhalten standardmaessig einen kostenlosen OpenRouter-
+        # Router. ProviderManager filtert zusaetzlich jede kostenpflichtige
+        # Ausweichmoeglichkeit heraus; lokale Modelle bleiben ebenfalls erlaubt.
+        self._kostenlose_modelle = bool(agents_config.get("free_only", True))
+        self._kostenlose_vorgaben = {
+            "conversation": "openrouter_2",
+            "reasoning": "openrouter_2",
+            "research": "openrouter",
+            "news": "openrouter_2",
+            "document": "openrouter_2",
+            "visualization": "openrouter_2",
+            "history": "openrouter",
+            "coding": "openrouter_2",
+        }
 
         self.registry = AgentRegistry()
         self.capabilities = CapabilityRegistry()
@@ -170,6 +184,8 @@ class AgentManager:
             # Agenten gleichzeitig auf verschiedenen Modellen (Claude UND
             # lokal) - der Kern der schnelleren, verteilten Beantwortung.
             gewuenscht = self._modell_zuordnung.get(agent.name)
+            if self._kostenlose_modelle:
+                gewuenscht = self._kostenlose_vorgaben.get(agent.name, gewuenscht)
             if gewuenscht and hasattr(agent, "bevorzugtes_modell"):
                 agent.bevorzugtes_modell = gewuenscht
                 logger.info(
