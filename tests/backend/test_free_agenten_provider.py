@@ -15,6 +15,10 @@ def test_free_only_erkennt_lokale_und_explizit_kostenlose_modelle():
         "openrouter_paid": SimpleNamespace(
             is_local=False, model="gpt-4.1", settings={}
         ),
+        "remote_ollama": SimpleNamespace(
+            is_local=True, model="synapse:latest",
+            settings={"base_url": "http://synapse-cloud:11434"},
+        ),
         "unbekannt": SimpleNamespace(
             is_local=False, model="llama-3.1-8b-instant", settings={}
         ),
@@ -23,4 +27,5 @@ def test_free_only_erkennt_lokale_und_explizit_kostenlose_modelle():
     assert manager._is_free_provider("ollama")
     assert manager._is_free_provider("openrouter_free")
     assert not manager._is_free_provider("openrouter_paid")
+    assert not manager._is_free_provider("remote_ollama")
     assert not manager._is_free_provider("unbekannt")
