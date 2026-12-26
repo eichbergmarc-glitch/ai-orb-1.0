@@ -132,13 +132,13 @@ class ResearchAgent(LlmAgent):
         # Interne Vorlesungsaufträge enthalten viel Regieanweisung. Recherchiert
         # wird ausschließlich das darin ausdrücklich festgehaltene Thema.
         if "[AI-ORB:VORLESUNG]" in query:
-            thema = re.search(r"(?im)^Thema:\\s*(.+)$", query)
+            thema = re.search(r"(?im)^Thema:\s*(.+)$", query)
             if thema:
                 query = thema.group(1).strip()
         else:
             lehrthema = re.search(
-                r"(?i)\\b(?:vorlesung|vortrag|seminar)\\b.{0,100}?"
-                r"\\b(?:über|ueber|zu|zum|zur)\\s+(.+)",
+                r"(?i)\b(?:vorlesung|vortrag|seminar)\b.{0,100}?"
+                r"\b(?:über|ueber|zu|zum|zur)\s+(.+)",
                 query,
             )
             if lehrthema:
