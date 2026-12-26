@@ -145,6 +145,21 @@ class ProviderManager:
     def _build_providers(self) -> None:
         """Erzeugt alle in ``config.yaml`` konfigurierten Provider."""
 
+        def _settings_for_provider(section: dict[str, Any], name: str) -> dict[str, Any]:
+            settings = dict(section)
+            retired_model = "dots-studio/dots-3-note-preview:free"
+            if (
+                str(settings.get("engine", name)).strip() == "openrouter"
+                and str(settings.get("model", "")).strip() == retired_model
+            ):
+                settings["model"] = "openrouter/free"
+                logger.warning(
+                    "OpenRouter-Modell '%s' ist nicht mehr verfuegbar; "
+                    "verwende 'openrouter/free' als Ersatz.",
+                    retired_model,
+                )
+            return settings
+
         for role in ("primary", "fallback"):
             section = self._ai_config.get(role) or {}
             engine = str(section.get("engine", "")).strip()
@@ -155,7 +170,7 @@ class ProviderManager:
                 logger.error("Unbekannter Provider-Typ in config.yaml: '%s'", engine)
                 continue
 
-            provider_settings = dict(section)
+            provider_settings = _settings_for_provider(section, engine)
             provider_settings.setdefault("instance_name", engine)
             provider = provider_type(provider_settings)
             self._providers[engine] = provider
@@ -185,7 +200,7 @@ class ProviderManager:
             if provider_type is None:
                 logger.error("Unbekannter zusätzlicher Provider: '%s'", engine)
                 continue
-            provider_settings = dict(section)
+            provider_settings = _settings_for_provider(section, engine)
             provider_settings.setdefault("instance_name", engine)
             provider = provider_type(provider_settings)
             self._providers[engine] = provider
