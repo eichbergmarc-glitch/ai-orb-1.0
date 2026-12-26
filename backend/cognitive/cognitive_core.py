@@ -389,8 +389,8 @@ class CognitiveCore:
                         )
             except Exception:  # noqa: BLE001 - Spezialagenten dürfen den Hauptweg nicht stoppen.
                 logger.exception("Spezialisierter Agent fehlgeschlagen; Hauptweg übernimmt.")
-                # 6. Ausführen (über den v2-Orchestrator, der Modul oder Modell wählt).
-        extra_context = self._compose_extra_context(context)
+
+        # 6. Ausführen (über den v2-Orchestrator, der Modul oder Modell wählt).
 
         # Den Professor fragen, ob er übernimmt. Tut er es, steht sein
         # Systemprompt VOR dem übrigen Kontext – er bestimmt die Haltung,
