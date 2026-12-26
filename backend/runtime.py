@@ -378,6 +378,7 @@ class Runtime:
             answer_stream=self._answer_spoken_stream,
             orchestrator=self.orchestrator,
         )
+        self.agents.attach_voice_pipeline(self.voice)
         # Ein Providerwechsel wird auch auf die Stimme angewendet. Dadurch
         # nutzt die Bestaetigung "Offlinebetrieb ist aktiv" bereits Piper/
         # SAPI und nicht versehentlich ElevenLabs.
