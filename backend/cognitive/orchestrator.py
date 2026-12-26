@@ -136,6 +136,19 @@ class CognitiveOrchestrator:
                 parallel=False,
             )
 
+        # Explizite Analyse- und Planungsauftraege gehoeren zum Reasoning-Agenten.
+        reasoning_terms = (
+            "analysiere ", "analysier ", "untersuche ", "vergleiche ",
+            "bewerte ", "beurteile ", "entwickle einen plan", "plane ",
+            "löse das problem", "loese das problem", "argumentiere ",
+        )
+        if any(term in text.casefold() for term in reasoning_terms):
+            return Distribution(
+                subtasks=[SubTask(text=text.strip(), engine="reasoning", order=0)],
+                engines=["reasoning"],
+                parallel=False,
+            )
+
         # Explizite Visualisierungswuensche an den Fachagenten geben.
         visual_terms = (
             "animation", "animiert", "visualisier", "doppelspalt",
