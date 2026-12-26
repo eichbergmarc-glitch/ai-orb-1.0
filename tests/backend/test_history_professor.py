@@ -307,10 +307,12 @@ class _FakeProvider:
     def __init__(self) -> None:
         self.prompts: list[str] = []
         self.messages = []
+        self.kwargs = {}
 
     async def chat(self, messages, **kwargs):
         self.prompts.append(messages[0].content)
         self.messages.append(messages)
+        self.kwargs = kwargs
 
         class _Antwort:
             text = "Eine Antwort des Professors."
@@ -391,3 +393,19 @@ def test_interner_vorlesungsabschnitt_liest_thema_aus_marker():
     assert _vorlesungsthema("[AI-ORB:VORLESUNG]\nThema: Kolonialisierung\nAbschnitt: 1") == "Kolonialisierung"
     assert _vorlesungsthema("[AI-ORB:VORLESUNG]\nThema: Geschichtswissenschaft: Kolonialisierung\nAbschnitt: 1") == "Kolonialisierung"
     assert _vorlesungsthema("Halte eine Vorlesung über die Kolonialisierung.") == "Kolonialisierung"
+
+
+def test_geschichtsprofessor_nutzt_kostenlosen_aufgabenprovider(tmp_path, monkeypatch):
+    import backend.agents.history_agent.agent as modul
+
+    monkeypatch.setattr(modul, "LearningProfile", lambda: LearningProfile(tmp_path / "lp.json"))
+    monkeypatch.setattr(modul, "MentorEngine", lambda: MentorEngine(tmp_path / "projekte"))
+
+    provider = _FakeProvider()
+    agent = modul.HistoryProfessorAgent(provider)
+    agent.bevorzugtes_modell = "openrouter"
+
+    asyncio.run(agent.handle(AgentTask(text="Erkläre die Französische Revolution.")))
+
+    assert provider.kwargs["free_only"] is True
+    assert provider.kwargs["preferred"] == "openrouter"
