@@ -343,6 +343,7 @@ class Runtime:
             security=self.security,
             provider_manager=self.providers,
         )
+        self.agents.attach_vision_engine(self.vision)
 
         # Die Bildschirm-Werkzeuge erst hier anmelden: Die Bildverarbeitung
         # entsteht nach der Werkzeugliste, und ein Werkzeug ohne seine
