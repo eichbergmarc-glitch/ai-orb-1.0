@@ -313,3 +313,12 @@ def test_cognitive_orchestrator_routes_screen_reading_to_vision():
     router = CognitiveOrchestrator(classifier=None)
     result = router.distribute("Lies den Text auf dem Bildschirm")
     assert result.engines == ["vision"]
+
+
+
+def test_cognitive_orchestrator_routes_analysis_to_reasoning():
+    from backend.cognitive.orchestrator import CognitiveOrchestrator
+
+    router = CognitiveOrchestrator(classifier=None)
+    result = router.distribute("Analysiere die Ursachen der Inflation")
+    assert result.engines == ["reasoning"]
