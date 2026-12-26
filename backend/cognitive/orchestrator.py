@@ -170,19 +170,6 @@ class CognitiveOrchestrator:
                 parallel=False,
             )
 
-        # Explizite Analyse- und Planungsauftraege gehoeren zum Reasoning-Agenten.
-        reasoning_terms = (
-            "analysiere ", "analysier ", "untersuche ", "vergleiche ",
-            "bewerte ", "beurteile ", "entwickle einen plan", "plane ",
-            "löse das problem", "loese das problem", "argumentiere ",
-        )
-        if any(term in text.casefold() for term in reasoning_terms) and not any(term in text.casefold() for term in ("animation", "animiert", "visualisier", "doppelspalt", "als präsentation", "als praesentation")):
-            return Distribution(
-                subtasks=[SubTask(text=text.strip(), engine="reasoning", order=0)],
-                engines=["reasoning"],
-                parallel=False,
-            )
-
         # Eine ausdrücklich angeforderte Vorlesung braucht vor dem Vortrag
         # belastbare Fachquellen UND eine passende visuelle Planung. Beide
         # Spezialisten erhalten denselben konkreten Themenauftrag.
@@ -199,6 +186,19 @@ class CognitiveOrchestrator:
                 ],
                 engines=["research", "visualization"],
                 parallel=True,
+            )
+
+        # Explizite Analyse- und Planungsauftraege gehoeren zum Reasoning-Agenten.
+        reasoning_terms = (
+            "analysiere ", "analysier ", "untersuche ", "vergleiche ",
+            "bewerte ", "beurteile ", "entwickle einen plan", "plane ",
+            "löse das problem", "loese das problem", "argumentiere ",
+        )
+        if any(term in text.casefold() for term in reasoning_terms) and not any(term in text.casefold() for term in ("animation", "animiert", "visualisier", "doppelspalt", "als präsentation", "als praesentation")):
+            return Distribution(
+                subtasks=[SubTask(text=text.strip(), engine="reasoning", order=0)],
+                engines=["reasoning"],
+                parallel=False,
             )
 
         # Explizite Visualisierungswuensche an den Fachagenten geben.
