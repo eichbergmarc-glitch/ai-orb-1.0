@@ -467,17 +467,21 @@ async function bootstrap(): Promise<void> {
   };
 
   // Der einmalige Systemtest nach einem Update wird sichtbar im Chat
-  // praesentiert. Der ausfuehrliche JSON-Bericht bleibt als Datei erhalten.
-  window.aiOrb.onBackendEvent((event) => {
-    if (event.event !== "system.selftest.completed") return;
-    const agents = Array.isArray(event.payload.agents)
-      ? event.payload.agents as Array<{ agent?: string; passed?: boolean; message?: string; provider?: string; model?: string }>
+  // praesentiert. SYSTEM_READY traegt denselben Bericht als Rueckfall,
+  // falls die Ereignisverbindung erst nach dem Test aufgebaut wurde.
+  let selftestFingerprintShown = "";
+  const showSelftestReport = (payload: Record<string, unknown>): void => {
+    const fingerprint = String(payload.fingerprint ?? "");
+    if (fingerprint !== "" && fingerprint === selftestFingerprintShown) return;
+    if (fingerprint !== "") selftestFingerprintShown = fingerprint;
+    const agents = Array.isArray(payload.agents)
+      ? payload.agents as Array<{ agent?: string; passed?: boolean; message?: string; provider?: string; model?: string }>
       : [];
-    const checks = Array.isArray(event.payload.checks)
-      ? event.payload.checks as Array<{ name?: string; passed?: boolean; detail?: string }>
+    const checks = Array.isArray(payload.checks)
+      ? payload.checks as Array<{ name?: string; passed?: boolean; detail?: string }>
       : [];
     const lines = [
-      String(event.payload.summary ?? "System-Selbsttest abgeschlossen."),
+      String(payload.summary ?? "System-Selbsttest abgeschlossen."),
       "",
       "Subagenten:",
       ...agents.map((agent) =>
@@ -489,10 +493,23 @@ async function bootstrap(): Promise<void> {
         `${check.passed ? "OK" : "FEHLER"} – ${check.name ?? "Prüfung"}: ${check.detail ?? ""}`
       ),
       "",
-      `Vollständiges Protokoll: ${String(event.payload.report_path ?? "Pfad nicht verfügbar")}`,
+      `Vollständiges Protokoll: ${String(payload.report_path ?? "Pfad nicht verfügbar")}`,
     ];
     showChat(true);
     addChatMessage(lines.join("\n"), "orb");
+  };
+  window.aiOrb.onBackendEvent((event) => {
+    if (event.event === "system.selftest.completed") {
+      showSelftestReport(event.payload);
+      return;
+    }
+    if (event.event === "system.ready") {
+      const report = event.payload.selftest;
+      if (typeof report === "object" && report !== null) {
+        const value = report as Record<string, unknown>;
+        if (value.ran === true) showSelftestReport(value);
+      }
+    }
   });
 
   // Frueheren Verlauf laden, damit der Chat nach einem Neustart nicht leer ist.
