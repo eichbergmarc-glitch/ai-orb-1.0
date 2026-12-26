@@ -151,6 +151,21 @@ class CognitiveOrchestrator:
                 engines=["visualization"],
                 parallel=False,
             )
+        # Bildschirmaufträge gehen an die VisionEngine; deren Freigabedialog
+        # bleibt die verbindliche Schranke vor jeder Aufnahme.
+        screen_terms = (
+            "lies den bildschirm", "bildschirm lesen", "was steht auf meinem bildschirm",
+            "was steht auf dem bildschirm", "was ist auf dem bildschirm",
+            "was siehst du auf meinem bildschirm", "schau auf meinen bildschirm",
+            "lies den text auf dem bildschirm",
+        )
+        if any(term in text.casefold() for term in screen_terms):
+            return Distribution(
+                subtasks=[SubTask(text=text.strip(), engine="vision", order=0)],
+                engines=["vision"],
+                parallel=False,
+            )
+
         # Aktuelle Nachrichten sind ein eigener Fachauftrag und nicht bloß allgemeine Recherche.
         news_terms = (
             "aktuelle nachrichten", "neueste nachrichten", "nachrichten heute",
