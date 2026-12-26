@@ -102,17 +102,93 @@ class ReasoningAgent(LlmAgent):
 
 
 class ResearchAgent(LlmAgent):
-    """Verantwortlich für Recherche, Quellenvergleich, Zusammenfassungen, Literatur."""
+    """Recherche in Fachliteratur mit nachvollziehbaren Originalquellen."""
 
     name = "research"
-    description = "Recherche, Quellenvergleich, Zusammenfassungen, Literatur"
+    description = "Wissenschaftliche Recherche, Quellenvergleich, Zusammenfassungen und Literatur"
     capabilities = ("recherche", "quellenvergleich", "zusammenfassung", "literatur")
     system_prompt = (
-        "Du bist der Rechercheteil von AI-Orb. Arbeite quellenorientiert: Nenne "
-        "für jede inhaltliche Aussage, worauf sie beruht. Wenn dir keine Quelle "
-        "vorliegt, sage das ausdrücklich, statt eine zu erfinden. Vergleiche "
-        "abweichende Darstellungen, statt eine davon stillschweigend zu wählen."
+        "Du bist Synapses wissenschaftlicher Recherche-Agent. Arbeite ausschließlich "
+        "mit den tatsächlich gelieferten Fundstellen. Unterscheide peer-reviewte "
+        "Publikationen, Preprints und Nachschlagewerke. Nenne Titel, Autor/Journal "
+        "oder Publikationsjahr, soweit geliefert, und verlinke die Quelle. "
+        "Erfinde niemals Abstracts, Ergebnisse, Autoren oder DOI. Wenn die Treffer "
+        "die Frage nicht beantworten, sage das offen."
     )
+
+    async def handle(self, task: AgentTask) -> AgentResult:
+        import asyncio
+
+        from backend.research.offene_quellen import (
+            OffeneQuelleFehler,
+            crossref_suchen,
+            openalex_suchen,
+        )
+
+        query = task.text.strip()
+        if not query:
+            return AgentResult(agent=self.name, success=False, error="Leere Forschungsfrage.")
+
+        jobs = await asyncio.gather(
+            asyncio.to_thread(openalex_suchen, query, limit=5),
+            asyncio.to_thread(crossref_suchen, query, limit=5),
+            return_exceptions=True,
+        )
+        treffer: list[dict[str, str]] = []
+        fehler: list[str] = []
+        gesehen: set[str] = set()
+        for name, result in zip(("OpenAlex", "Crossref"), jobs):
+            if isinstance(result, BaseException):
+                fehler.append(f"{name}: {result}")
+                continue
+            for item in result or []:
+                url = str(item.get("url", "")).strip()
+                titel = str(item.get("titel", "")).strip()
+                if not titel or not url or url in gesehen:
+                    continue
+                gesehen.add(url)
+                item["quelle"] = name
+                treffer.append(item)
+
+        if not treffer:
+            return AgentResult(
+                agent=self.name,
+                success=False,
+                error="Keine wissenschaftlichen Fundstellen erreichbar. " + "; ".join(fehler),
+                response="Ich konnte gerade keine belastbaren wissenschaftlichen Publikationen abrufen.",
+                confidence="niedrig",
+            )
+
+        quellen_text = "\n\n".join(
+            f"Fundstelle {i}: {item['titel']}\nQuelle: {item['quelle']}\n"
+            f"Publikationsangaben: {item.get('beschreibung', '')}\n"
+            f"Abstract: {item.get('abstract', 'Kein Abstract in den Metadaten verfügbar.')}\n"
+            f"URL: {item['url']}"
+            for i, item in enumerate(treffer[:10], 1)
+        )
+        enriched = AgentTask(
+            text=(
+                f"Wissenschaftliche Recherche zur Frage: {query}\n\n"
+                "Ordne die tatsächlich gelieferten Arbeiten nach Relevanz. "
+                "Fasse nur Ergebnisse zusammen, die durch Abstract oder Metadaten "
+                "gestützt sind. Sage ausdrücklich, wenn nur Titel/Metadaten vorliegen. "
+                "Unterscheide Publikationsjahr und Aktualität. Keine erfundenen Inhalte."
+            ),
+            context=(task.context + "\n\nWISSENSCHAFTLICHE ORIGINALFUNDSTELLEN:\n" + quellen_text),
+            project_id=task.project_id,
+            order=task.order,
+            metadata=dict(task.metadata),
+        )
+        result = await super().handle(enriched)
+        result.agent = self.name
+        result.sources = [
+            {"title": item["titel"], "url": item["url"]}
+            for item in treffer[:10]
+        ]
+        result.data["source_count"] = len(result.sources)
+        result.data["retrieval_errors"] = fehler
+        result.confidence = "hoch" if len(result.sources) >= 3 else "mittel"
+        return result
 
 
 class HistoryAgent(LlmAgent):
