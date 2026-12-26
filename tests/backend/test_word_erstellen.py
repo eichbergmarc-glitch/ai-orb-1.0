@@ -8,7 +8,7 @@ from pathlib import Path
 from xml.etree import ElementTree as ET
 
 from backend.security.path_guard import PathDecision
-from backend.tools.word_tools import CreateWordTool
+from backend.tools.word_tools import CreateWordTool, _word_body_text_after_toc
 from backend.orchestrator.orchestrator import _dokument_mindestlaenge, dokument_titel_aus, will_dokument_erstellen
 
 
@@ -38,9 +38,13 @@ def test_word_werkzeug_erzeugt_gueltige_docx(tmp_path):
         xml = docx.read("word/document.xml")
         root = ET.fromstring(xml)
     text = "".join(node.text or "" for node in root.iter() if node.tag.endswith("}t"))
+    haupttext = _word_body_text_after_toc(root)
     assert "Testbericht" in text
     assert "Ein editierbarer Absatz." in text
     assert "Erster Punkt" in text
+    assert "Ein editierbarer Absatz." in haupttext
+    assert "Erster Punkt" in haupttext
+    assert len(haupttext) >= 30
 
 
 def test_word_werkzeug_ueberschreibt_nicht_ohne_erlaubnis(tmp_path):
