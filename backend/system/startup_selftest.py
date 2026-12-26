@@ -37,6 +37,8 @@ def _source_fingerprint() -> str:
     # veraendern und muessen deshalb einen neuen Selbsttest ausloesen.
     for filename in (
         "config.yaml",
+        ".env",
+        ".env.local",
         "pyproject.toml",
         "requirements.txt",
         "requirements-dev.txt",
