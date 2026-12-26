@@ -251,3 +251,37 @@ def test_permission_request_is_understandable():
 
     assert request.needs_confirmation is True
     assert "Dateien lesen" in request.describe()
+
+
+
+def test_cognitive_orchestrator_routes_explicit_visual_requests():
+    from backend.cognitive.orchestrator import CognitiveOrchestrator
+
+    router = CognitiveOrchestrator(classifier=None)
+    result = router.distribute("Visualisiere das Doppelspaltexperiment als Animation")
+    assert result.engines == ["visualization"]
+
+
+def test_cognitive_orchestrator_does_not_visualize_every_quantum_question():
+    from backend.cognitive.orchestrator import CognitiveOrchestrator
+    from backend.orchestrator.intent_classifier import IntentResult
+    from backend.orchestrator import intent_classifier as intents
+
+    router = CognitiveOrchestrator(classifier=None)
+    result = router.distribute(
+        "Was bedeutet Quantenverschränkung?",
+        primary_intent=IntentResult(
+            intent=intents.QUESTION,
+            confidence="hoch",
+            score=1.0,
+            requires_llm=True,
+        ),
+    )
+    assert result.engines == ["conversation"]
+
+
+def test_specialist_agents_have_fallback_routes():
+    from backend.agents.agent_scheduler import _FALLBACKS
+
+    for name in ("news", "document", "visualization"):
+        assert _FALLBACKS[name]
