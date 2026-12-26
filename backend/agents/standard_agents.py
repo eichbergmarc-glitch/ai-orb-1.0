@@ -10,6 +10,7 @@ Agent Manager und geben ihr Ergebnis dorthin zurück.
 
 from __future__ import annotations
 
+import re
 from typing import Any
 
 from backend.agents.base_agent import AgentResult, AgentTask, BaseAgent
@@ -127,6 +128,21 @@ class ResearchAgent(LlmAgent):
         query = task.text.strip()
         if not query:
             return AgentResult(agent=self.name, success=False, error="Leere Forschungsfrage.")
+
+        # Interne Vorlesungsaufträge enthalten viel Regieanweisung. Recherchiert
+        # wird ausschließlich das darin ausdrücklich festgehaltene Thema.
+        if "[AI-ORB:VORLESUNG]" in query:
+            thema = re.search(r"(?im)^Thema:\\s*(.+)$", query)
+            if thema:
+                query = thema.group(1).strip()
+        else:
+            lehrthema = re.search(
+                r"(?i)\\b(?:vorlesung|vortrag|seminar)\\b.{0,100}?"
+                r"\\b(?:über|ueber|zu|zum|zur)\\s+(.+)",
+                query,
+            )
+            if lehrthema:
+                query = re.split(r"[.!?;]", lehrthema.group(1), maxsplit=1)[0].strip()
 
         jobs = await asyncio.gather(
             asyncio.to_thread(openalex_suchen, query, limit=5),
