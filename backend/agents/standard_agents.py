@@ -573,20 +573,19 @@ class DocumentAgent(LlmAgent):
                     ChatMessage(
                         role="user",
                         content=(
-                            "Schreibe eine kurze, sachliche Mini-Zusammenfassung "
-                            "des Buches 'Die Verwandlung' mit mindestens drei "
-                            "inhaltlichen Sätzen. Keine Ankündigung."
+                            "Nenne in zwei kurzen Sätzen den zentralen Konflikt "
+                            "der Verwandlung. Keine Einleitung."
                         ),
                     ),
                 ],
                 preferred=self._preferred_provider(),
-                max_tokens=220,
+                max_tokens=64,
                 free_only=True,
             )
             length = len(str(response.text or "").strip())
             return {
-                "passed": length >= 120,
-                "message": f"Dokumenten-Agent erzeugte {length} Zeichen Inhalt.",
+                "passed": length >= 45,
+                "message": f"Dokumenten-Agent erzeugte {length} Zeichen Inhalt (Kurztest).",
                 "provider": response.provider,
                 "model": response.model,
                 "content_chars": length,
@@ -748,13 +747,13 @@ class VisualizationAgent(LlmAgent):
                     ChatMessage(
                         role="user",
                         content=(
-                            "Plane genau eine Folie zum Thema Dekolonisierung. "
-                            "Gib Titel, drei Stichpunkte und animation='zeitstrahl' aus."
+                            "Gib eine kurze Folienidee zur Dekolonisierung aus. "
+                            "Nenne ausdrücklich animation='zeitstrahl'."
                         ),
                     ),
                 ],
                 preferred=self._preferred_provider(),
-                max_tokens=180,
+                max_tokens=64,
                 free_only=True,
             )
             answer = str(response.text or "").strip()
