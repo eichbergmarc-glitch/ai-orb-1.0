@@ -283,7 +283,8 @@ def _ausdruecklich_verlangtes_werkzeug(
                 or ("schriftlich" in knapp and "zusammenfass" in knapp)
             )
             and any(marker in knapp for marker in (
-                "erstell", "schreib", "mach", "generier", "speicher", "exportier", "anleg"
+                "erstell", "schreib", "mach", "generier", "speicher", "exportier", "anleg",
+                "möchte", "moechte", "will", "brauche", "bitte", "kannst du"
             ))
         ):
             return "word_erstellen"
