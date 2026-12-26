@@ -721,7 +721,8 @@ def will_dokument_erstellen(text: str) -> bool:
     if re.search(r"\b(lies|lese|lies mir|vorles|vorlesen)\b", knapp):
         return False
     aktion = any(w in knapp for w in (
-        "erstell", "schreib", "verfass", "mach", "generier", "speicher", "anleg"
+        "erstell", "schreib", "verfass", "mach", "generier", "speicher", "anleg",
+        "möchte", "moechte", "will", "brauche", "bitte", "kannst du",
     ))
     dokument = any(w in knapp for w in (" dokument", " word", " .docx", " docx", " datei"))
     # Eine ausdruecklich angeforderte SCHRIFTLICHE Zusammenfassung ist
