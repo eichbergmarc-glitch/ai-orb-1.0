@@ -141,9 +141,9 @@ class CognitiveOrchestrator:
             "animation", "animiert", "visualisier", "doppelspalt",
             "experiment darstellen", "experiment zeigen",
             "in einer präsentation", "in einer praesentation",
-            "als präsentation", "als praesentation", "quantenphysik",
-            "doppelspalt", "physikexperiment", "physik experiment",
-            "historische entwicklung", "historischer verlauf",
+            "als präsentation", "als praesentation",
+            "historische entwicklung darstellen", "historischen verlauf zeigen",
+            "zeitstrahl erstellen", "zeitstrahl zeigen",
         )
         if any(term in text.casefold() for term in visual_terms):
             return Distribution(
