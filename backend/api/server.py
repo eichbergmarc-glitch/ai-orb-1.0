@@ -48,6 +48,10 @@ def build_router(runtime: Runtime) -> ApiRouter:
 
         return runtime.status()
 
+    def startup_selftest(_: dict[str, Any]) -> dict[str, Any]:
+        """Liefert den letzten Selbsttest, auch wenn das SSE-Ereignis verpasst wurde."""
+        return dict(getattr(runtime, "startup_selftest_result", {}) or {})
+
     def config_view(_: dict[str, Any]) -> dict[str, Any]:
         """Gibt die aktuelle Konfiguration an das Frontend."""
 
@@ -176,6 +180,7 @@ def build_router(runtime: Runtime) -> ApiRouter:
 
     router.get("/health", health)
     router.get("/status", status)
+    router.get("/system/selftest", startup_selftest)
     router.get("/config", config_view)
 
     def provider_mode(body: dict[str, Any]) -> dict[str, Any]:
