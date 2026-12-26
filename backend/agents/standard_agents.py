@@ -606,9 +606,17 @@ class VisualizationAgent(LlmAgent):
         "Doppelspaltexperiment und 'zeitstrahl' für zeitliche Abläufe. Nenne das "
         "Preset ausdrücklich als animation-Feld der passenden Folie. Erfinde "
         "keine Messdaten. Kennzeichne vereinfachte Modelle als schematisch. "
-        "Bei Geschichte: Karten, Quellenbilder und chronologische Abläufe "
-        "bevorzugen; keine erfundenen Szenen als historische Tatsachen darstellen. "
-        "Die eigentliche Präsentation öffnet Synapse anschließend mit folien_zeigen."
+        "Bei Geschichte: Plane mindestens eine echte Zeitachsen-Folie mit "
+        "animation='zeitstrahl'. Für Karten und Bilder gib im Feld 'bild' einen "
+        "konkreten, überprüfbaren Bildgegenstand an (z. B. historische Karte "
+        "Westafrikas im 19. Jahrhundert, Karte der kolonialen Aufteilung Afrikas, "
+        "historisches Dokument einer Unabhängigkeitsbewegung). Verwende niemals "
+        "allgemeine Suchwörter wie 'Kolonialismus' oder dekorative Symbolbilder. "
+        "Wenn kein eindeutig passendes historisches Bild formulierbar ist, lasse "
+        "das Bildfeld weg statt ein beliebiges Bild einzusetzen. Keine erfundenen "
+        "Szenen als historische Tatsachen darstellen. Die eigentliche Präsentation "
+        "öffnet Synapse anschließend mit folien_zeigen und übergibt das konkrete "
+        "Vorlesungsthema im Parameter 'thema'."
     )
 
 
