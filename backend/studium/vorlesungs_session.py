@@ -616,7 +616,11 @@ class VorlesungsSession:
         try:
             from backend.studium.landkarte import thema_suchen
 
-            treffer = thema_suchen(auftrag)
+            # Nur das sauber extrahierte Vorlesungsthema zuordnen. Der
+            # gesamte gesprochene Auftrag kann Nebenthemen enthalten und
+            # dadurch ein fachfremdes Landkarten-Thema treffen.
+            suchtext = stand.thema or auftrag
+            treffer = thema_suchen(suchtext)
             if treffer is None:
                 return
             das_feld, das_thema = treffer
@@ -789,6 +793,20 @@ class VorlesungsSession:
             if auszug
             else "Beginne mit einer kurzen Orientierung und steige dann direkt in das Thema ein.\n"
         )
+        # Historische Vorlesungen erhalten im ersten Abschnitt eine
+        # echte Visualisierungsrunde. Der Marker wird vom kognitiven
+        # Orchestrator vor dem allgemeinen Vorlesungs-Fallback ausgewertet.
+        thema_norm = _normalisieren(self.stand.thema or self.stand.auftrag)
+        historische_stichwoerter = (
+            "kolonial", "kolonialis", "imperialismus", "imperial",
+            "geschichte", "historisch", "mittelalter", "antike",
+            "revolution", "weltkrieg", "entkolon", "dekolon",
+        )
+        visualisierungs_marker = (
+            "[AI-ORB:VISUALISIERUNG]\\n"
+            if nummer == 1 and any(wort in thema_norm for wort in historische_stichwoerter)
+            else ""
+        )
         letzter = nummer >= self.max_abschnitte
         ende = (
             "Dies ist der letzte geplante Abschnitt. Runde die Gesamtvorlesung ab "
@@ -809,6 +827,7 @@ class VorlesungsSession:
         )
         return (
             f"{VORLESUNGS_MARKER}\n"
+            f"{visualisierungs_marker}"
             f"Fortlaufende gesprochene Vorlesung, Abschnitt {nummer} von "
             f"hoechstens {self.max_abschnitte}.\n"
             f"Urspruenglicher Auftrag: {self.stand.auftrag}\n"
