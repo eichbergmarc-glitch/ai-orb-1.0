@@ -119,8 +119,8 @@ class CognitiveOrchestrator:
 
         # Explizite Lern-/Forschungsläufe vor Gesprächs- und Vorlesungsrouting.
         if re.search(
-            r"\\b(?:lern(?:-?lauf)|forschungs(?:-?lauf))\\s+"
-            r"(?:starten|starte|beginnen|beginne|ausfuehren|ausführen)\\b",
+            r"\b(?:lern(?:-?lauf)|forschungs(?:-?lauf))\s+"
+            r"(?:starten|starte|beginnen|beginne|ausfuehren|ausführen)\b",
             text,
             re.IGNORECASE,
         ):
