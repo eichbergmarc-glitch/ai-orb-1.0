@@ -143,13 +143,19 @@ class CognitiveOrchestrator:
                     subtasks=[
                         SubTask(
                             text=text.strip(),
-                            engine="visualization",
+                            engine="research",
                             order=0,
-                            parallel_safe=False,
-                        )
+                            parallel_safe=True,
+                        ),
+                        SubTask(
+                            text=text.strip(),
+                            engine="visualization",
+                            order=1,
+                            parallel_safe=True,
+                        ),
                     ],
-                    engines=["visualization"],
-                    parallel=False,
+                    engines=["research", "visualization"],
+                    parallel=True,
                 )
             return Distribution(
                 subtasks=[
@@ -175,6 +181,24 @@ class CognitiveOrchestrator:
                 subtasks=[SubTask(text=text.strip(), engine="reasoning", order=0)],
                 engines=["reasoning"],
                 parallel=False,
+            )
+
+        # Eine ausdrücklich angeforderte Vorlesung braucht vor dem Vortrag
+        # belastbare Fachquellen UND eine passende visuelle Planung. Beide
+        # Spezialisten erhalten denselben konkreten Themenauftrag.
+        lehrveranstaltung = bool(re.search(
+            r"\\b(?:vorlesung|vortrag|seminar)\\b.{0,100}\\b(?:über|ueber|zu|zum|zur|thema)\\b",
+            text,
+            re.IGNORECASE,
+        ))
+        if lehrveranstaltung:
+            return Distribution(
+                subtasks=[
+                    SubTask(text=text.strip(), engine="research", order=0, parallel_safe=True),
+                    SubTask(text=text.strip(), engine="visualization", order=1, parallel_safe=True),
+                ],
+                engines=["research", "visualization"],
+                parallel=True,
             )
 
         # Explizite Visualisierungswuensche an den Fachagenten geben.
