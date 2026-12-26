@@ -85,7 +85,7 @@ class AgentRegistry:
             passed = bool(probe.get("passed"))
             message = str(probe.get("message", "Modelltest ohne Meldung."))
             report = {"agent": name, "passed": passed, "message": message}
-            for key in ("provider", "model", "sources", "content_chars"):
+            for key in ("provider", "model", "sources", "content_chars", "configured", "authenticated"):
                 if probe.get(key) is not None:
                     report[key] = probe[key]
             if passed:
