@@ -166,6 +166,8 @@ class ResearchAgent(LlmAgent):
             thema = re.search(r"(?im)^Thema:\s*(.+)$", query)
             if thema:
                 query = thema.group(1).strip()
+                if ":" in query:
+                    query = query.split(":", 1)[1].strip()
         else:
             lehrthema = re.search(
                 r"(?i)\b(?:vorlesung|vortrag|seminar)\b.{0,100}?"
