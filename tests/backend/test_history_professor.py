@@ -389,3 +389,4 @@ def test_interner_vorlesungsabschnitt_liest_thema_aus_marker():
     from backend.agents.history_agent.agent import _vorlesungsthema
 
     assert _vorlesungsthema("[AI-ORB:VORLESUNG]\nThema: Kolonialisierung\nAbschnitt: 1") == "Kolonialisierung"
+    assert _vorlesungsthema("Halte eine Vorlesung über die Kolonialisierung.") == "Kolonialisierung"
