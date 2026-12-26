@@ -3416,46 +3416,43 @@ class Orchestrator:
             # erfolgreicher Erstaufruf wird bei Bedarf durch diesen Inhalt ersetzt.
             if len(dokument_inhalt) >= mindestlaenge:
                 letzter_word_lauf = word_erfolge[-1] if word_erfolge else None
-                # Immer einen abschliessenden Schreibvorgang ausfuehren.
-                # So wird auch ein zuvor nur mit Titel angelegtes Dokument
-                # mit dem fertig erzeugten Inhalt aktualisiert.
-                argumente = {
-                    "titel": dokument_titel_aus(text),
-                    "inhalt": dokument_inhalt,
-                    "ueberschreiben": True,
-                }
-                if letzter_word_lauf is not None:
-                    ursprungs_argumente = getattr(letzter_word_lauf, "arguments", {}) or {}
-                    ursprungs_ergebnis = getattr(letzter_word_lauf, "result", None)
-                    ursprungs_kontext = getattr(ursprungs_ergebnis, "context", {}) or {}
-                    zielpfad = (
-                        ursprungs_argumente.get("pfad")
-                        or ursprungs_kontext.get("path")
-                    )
-                    if zielpfad:
-                        argumente["pfad"] = str(zielpfad)
-
-                lauf = await self._tool_engine.direkt_ausfuehren(
-                    "word_erstellen", argumente, actor="dokument-inhalt-final"
-                )
-                runs.append(lauf)
-                tool_runs = len(runs)
-                werkzeugnamen = [str(getattr(r, "tool", "")) for r in runs]
-                if not lauf.result.ok:
-                    logger.error(
-                        "Abschliessendes Speichern des Word-Inhalts fehlgeschlagen: %s",
-                        lauf.result.error,
-                    )
-                    answer_text = (
-                        "Das Word-Dokument konnte nicht mit dem vollständigen Inhalt gespeichert werden: "
-                        + str(lauf.result.error or "Unbekannter Fehler.")
-                    )
+                if letzter_word_lauf is not None and str(
+                    (getattr(letzter_word_lauf, "arguments", {}) or {}).get("inhalt", "") or ""
+                ).strip() == dokument_inhalt:
+                    pass
                 else:
-                    answer_text = str(lauf.result.output)
-                    logger.info(
-                        "Dokumentauftrag abgeschlossen; Word-Datei mit %d Zeichen Inhalt gespeichert.",
-                        len(dokument_inhalt),
+                    argumente = {
+                        "titel": dokument_titel_aus(text),
+                        "inhalt": dokument_inhalt,
+                        "ueberschreiben": True,
+                    }
+                    if letzter_word_lauf is not None:
+                        argumente["pfad"] = str(
+                            (getattr(letzter_word_lauf, "arguments", {}) or {}).get("pfad", "") or ""
+                        )
+                    lauf = await self._tool_engine.direkt_ausfuehren(
+                        "word_erstellen", argumente, actor="dokument-inhalt-sicherung"
                     )
+                    runs.append(lauf)
+                    tool_runs = len(runs)
+                    werkzeugnamen = [str(getattr(r, "tool", "")) for r in runs]
+                    if not lauf.result.ok:
+                        logger.error("Dokument konnte mit Inhalt nicht gespeichert werden: %s", lauf.result.error)
+                        answer_text = (
+                            "Der Inhalt wurde erstellt, aber das Word-Dokument konnte nicht "
+                            "mit diesem Inhalt gespeichert werden: "
+                            + str(lauf.result.error or "Unbekannter Fehler.")
+                        )
+                    else:
+                        answer_text = str(lauf.result.output)
+                if word_erfolge and letzter_word_lauf is not None and answer_text == str(
+                    getattr(getattr(letzter_word_lauf, "result", None), "output", "") or ""
+                ):
+                    answer_text = str(letzter_word_lauf.result.output)
+                logger.info(
+                    "Dokumentauftrag abgeschlossen; Word-Datei mit %d Zeichen Inhalt gespeichert.",
+                    len(dokument_inhalt),
+                )
             else:
                 answer_text = (
                     "Ich konnte den angeforderten Dokumentinhalt nicht zuverlässig erzeugen. "
