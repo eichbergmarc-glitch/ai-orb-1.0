@@ -100,7 +100,7 @@ def _dokumenttext_bereinigen(text: str) -> str:
         zeilen[-1].strip(), re.IGNORECASE,
     ):
         zeilen.pop()
-    return "\\n".join(zeilen).strip()
+    return "\n".join(zeilen).strip()
 
 
 def _dokument_mindestlaenge(auftrag: str) -> int:
@@ -3427,9 +3427,32 @@ class Orchestrator:
                         "ueberschreiben": True,
                     }
                     if letzter_word_lauf is not None:
-                        argumente["pfad"] = str(
+                        # Das Werkzeug legt bei leerem pfad selbst einen Zeitstempelpfad
+                        # an. Dieser steht im Resultat-Kontext, nicht zwingend in den
+                        # ursprünglichen Argumenten. Beim Nachschreiben muss genau diese
+                        # Datei überschrieben werden, sonst bleibt die zuerst erzeugte
+                        # (möglicherweise leere) Datei liegen und der Benutzer öffnet sie.
+                        alter_pfad = str(
                             (getattr(letzter_word_lauf, "arguments", {}) or {}).get("pfad", "") or ""
                         )
+                        result_context = getattr(
+                            getattr(letzter_word_lauf, "result", None), "context", {}
+                        ) or {}
+                        gespeicherter_pfad = str(
+                            result_context.get("path", "") or result_context.get("pfad", "") or ""
+                        )
+                        argumente["pfad"] = alter_pfad or gespeicherter_pfad
+                        if not argumente["pfad"]:
+                            logger.error(
+                                "Der ursprüngliche Word-Dateipfad fehlt; "
+                                "Nachschreiben wird abgebrochen, um keine zweite Datei anzulegen."
+                            )
+                            answer_text = (
+                                "Der Dokumentinhalt wurde erzeugt, aber der Speicherpfad "
+                                "der ersten Word-Datei konnte nicht sicher ermittelt werden. "
+                                "Ich habe deshalb keine weitere Datei angelegt."
+                            )
+                            dokument_inhalt = ""
                     lauf = await self._tool_engine.direkt_ausfuehren(
                         "word_erstellen", argumente, actor="dokument-inhalt-sicherung"
                     )
