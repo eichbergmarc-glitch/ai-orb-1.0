@@ -211,13 +211,21 @@ class HistoryProfessorAgent(BaseAgent):
                 max_tokens=48,
                 free_only=True,
             )
-            passed = bool(str(response.text or "").strip())
+            topic_ok = (
+                _vorlesungsthema("Halte eine Vorlesung über die Kolonialisierung.")
+                == "Kolonialisierung"
+            )
+            passed = bool(str(response.text or "").strip()) and topic_ok
             return {
                 "passed": passed,
-                "message": "Professor-Modell antwortet." if passed
-                    else "Professor-Modell lieferte keinen Text.",
+                "message": (
+                    "Professor-Modell antwortet; Vorlesungsthema wird korrekt erkannt."
+                    if passed else
+                    "Professor-Modell oder Erkennung des Vorlesungsthemas fehlgeschlagen."
+                ),
                 "provider": response.provider,
                 "model": response.model,
+                "topic_extraction": topic_ok,
             }
         except Exception as error:  # noqa: BLE001
             return {"passed": False, "message": f"Professor-Test fehlgeschlagen: {error}"}
