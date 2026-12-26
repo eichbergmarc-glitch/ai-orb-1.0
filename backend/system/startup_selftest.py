@@ -103,7 +103,7 @@ class StartupSelfTest:
         from backend.orchestrator.orchestrator import _dokument_agent_inhalt_aus
 
         sample = (
-            "Kontext davor\\n[AI-ORB-DOKUMENT-INHALT-BEGIN]\\n"
+            "Kontext davor\n[AI-ORB-DOKUMENT-INHALT-BEGIN]\n"
             "# Hauptteil\\nEin vollständiger inhaltlicher Absatz.\\n"
             "[AI-ORB-DOKUMENT-INHALT-END]\\nKontext danach"
         )
