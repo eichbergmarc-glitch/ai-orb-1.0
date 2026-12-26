@@ -53,6 +53,17 @@ from backend.studium.vorlesungs_session import ist_vorlesungssegment
 logger = get_logger(__name__)
 
 
+def _lernlautfuehrung_aus(text: str) -> re.Match[str] | None:
+    """Erkennt einen ausdruecklichen Lernlaufauftrag und optional sein Thema."""
+    return re.search(
+        r"\b(?:lern(?:-?lauf)|forschungs(?:-?lauf))\s+"
+        r"(?:starten|starte|beginnen|beginne|ausfuehren|ausführen)\b"
+        r"(?:\s+(?:zu|ueber|über|zum thema)\s+(.+?))?\s*[.!?]*$",
+        str(text or ""),
+        re.IGNORECASE,
+    )
+
+
 def kognitiver_prueftext(text: str) -> str:
     """Entfernt technische Regie aus der Risikoanalyse einer Vorlesung.
 
@@ -268,13 +279,7 @@ class CognitiveCore:
         # Ein ausdruecklicher Lernlauf ist Forschung, keine Vorlesung.
         # Diesen klaren Auftrag deterministisch ausfuehren statt ihn dem
         # Sprachmodell als optionalen Werkzeugaufruf zu ueberlassen.
-        lernlauf = re.search(
-            r"\b(?:lern(?:-?lauf)|forschungs(?:-?lauf))\s+"
-            r"(?:starten|starte|beginnen|beginne|ausfuehren|ausführen)\b"
-            r"(?:\s+(?:zu|ueber|über|zum thema)\s+(.+?))?\s*[.!?]*$",
-            text,
-            re.IGNORECASE,
-        )
+        lernlauf = _lernlautfuehrung_aus(text)
         if lernlauf:
             from backend.tools.forschung_tools import ForschungslaufStartenTool
 
