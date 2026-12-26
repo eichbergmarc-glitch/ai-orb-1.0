@@ -88,6 +88,14 @@ def test_thema_aus_bei_verbtreu_zaehlung(tmp_path):
         assert session._thema_aus(text) == erwartet, text
 
 
+def test_fachangabe_mit_in_und_thema_kolonialisierung_wird_richtig_geparst(tmp_path):
+    session = VorlesungsSession(tmp_path / "vorlesung.json")
+
+    auftrag = "Ich möchte eine Vorlesung in Geschichtswissenschaft zum Thema Kolonialisierung."
+
+    assert session._thema_aus(auftrag) == "Geschichtswissenschaft: Kolonialisierung"
+
+
 def test_erwaehnte_faehigkeit_startet_keine_vorlesung(tmp_path):
     session = VorlesungsSession(tmp_path / "vorlesung.json", max_abschnitte=5)
 
