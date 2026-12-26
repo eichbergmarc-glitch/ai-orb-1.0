@@ -198,8 +198,21 @@ def entscheiden(
             signale=tuple(signale),
         )
 
+    if vorlesungssegment and "[AI-ORB:VISUALISIERUNG]" in text:
+        # Der erste Abschnitt einer historischen Vorlesung braucht die
+        # vorbereitete Präsentation. Nur dieser explizite Marker hebt die
+        # Werkzeug-Sperre auf; gewöhnliche Folgeabschnitte bleiben schlank.
+        return Faehigkeitsentscheidung(
+            werkzeuge=True,
+            aktualitaet=aktualitaet,
+            handlungsauftrag=True,
+            konfidenz=max(konfidenz, schwelle),
+            begruendung="historischer Vorlesungsstart mit Visualisierungsauftrag",
+            signale=tuple(signale + ["historische_visualisierung"]),
+        )
+
     if vorlesungssegment:
-        # Unverändert: In einem Vorlesungsabschnitt sind Werkzeuge nicht
+        # Unverändert: In einem gewöhnlichen Vorlesungsabschnitt sind Werkzeuge nicht
         # gemeint, und der Abschnitt soll ohne Umwege gesprochen werden.
         return Faehigkeitsentscheidung(
             werkzeuge=False,
