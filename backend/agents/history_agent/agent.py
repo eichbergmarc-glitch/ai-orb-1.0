@@ -17,6 +17,7 @@ und das schreibt sich auf die Platte.
 
 from __future__ import annotations
 
+import re
 from typing import Any
 
 from backend.agents.base_agent import AgentResult, AgentTask, BaseAgent
@@ -32,6 +33,27 @@ from backend.orchestrator.providers.base_provider import ChatMessage, ProviderEr
 from backend.system.logging_setup import get_logger
 
 logger = get_logger(__name__)
+
+
+def _vorlesungsthema(text: str) -> str:
+    """Liest das ausdrueckliche Thema einer neuen oder internen Vorlesung."""
+    roh = str(text or "")
+    marker = re.search(
+        r"(?im)^\\s*(?:THEMA|VORLESUNGSTHEMA)\\s*:\\s*(.+)$",
+        roh,
+    )
+    if marker:
+        thema = marker.group(1).strip()
+    else:
+        match = re.search(
+            r"(?i)\\b(?:vorlesung|vortrag|seminar)\\b.{0,120}?"
+            r"\\b(?:über|ueber|zu|zum|zur)\\s+(?:(?:das|die|der)\\s+)?"
+            r"(?:thema\\s+)?(.+?)(?:[.!?]|$)",
+            roh,
+        )
+        thema = match.group(1).strip() if match else ""
+    thema = re.sub(r"^(?:das|die|der|den|dem)\\s+", "", thema, flags=re.IGNORECASE)
+    return thema.strip(" \\t.,;:!?") 
 
 
 class HistoryProfessorAgent(BaseAgent):
@@ -89,6 +111,14 @@ class HistoryProfessorAgent(BaseAgent):
 
         text = task.text.strip()
 
+        # Eine neue Vorlesung beginnt einen eigenen Lehrvorgang. Ein zuvor
+        # laufender Debatten-/Quellenmodus darf nicht in die Vorlesung hineinragen.
+        # Interne Vorlesungsabschnitte tragen das Thema ebenfalls explizit.
+        vorlesungsthema = _vorlesungsthema(text)
+        if vorlesungsthema:
+            self._reset_state()
+            self._fach = professor_engine.detect_fach(text, current="")
+
         # Versuche zählen: Wiederholt sich die Frage, ist der Benutzer noch
         # an derselben Stelle und kommt nicht weiter.
         if self._similar_to_last(text):
@@ -118,6 +148,18 @@ class HistoryProfessorAgent(BaseAgent):
         messages = [ChatMessage(role="system", content=turn.system_prompt)]
         if task.context:
             messages.append(ChatMessage(role="system", content=task.context))
+        if vorlesungsthema:
+            messages.append(ChatMessage(
+                role="system",
+                content=(
+                    f"VERBINDLICHES VORLESUNGSTHEMA: {vorlesungsthema}. "
+                    "Behandle ausschließlich dieses Thema. Verwende keine "
+                    "früheren Vorlesungsthemen und wechsle insbesondere nicht "
+                    "zu Schriftkultur oder Oralität, sofern sie nicht ausdrücklich "
+                    "Bestandteil des genannten Themas sind. Jeder Abschnitt, "
+                    "jedes Beispiel und jede Abbildung muss diesem Thema dienen."
+                ),
+            ))
         messages.append(ChatMessage(role="user", content=text))
 
         try:
