@@ -866,7 +866,11 @@ class ProviderManager:
                 host = urlsplit(base_url).hostname if base_url else ""
             except ValueError:
                 return False
-            if not host or host.lower() in {"localhost", "127.0.0.1", "::1"}:
+            if not base_url:
+                return True
+            if not host:
+                return bool(settings.get("free_tier", False))
+            if host.lower() in {"localhost", "127.0.0.1", "::1"}:
                 return True
             return bool(settings.get("free_tier", False))
         model = str(getattr(provider, "model", "") or "").strip().lower()
