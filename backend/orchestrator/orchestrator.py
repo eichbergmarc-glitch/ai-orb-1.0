@@ -2358,6 +2358,7 @@ class Orchestrator:
         """Beantwortet eine Anfrage mit Hilfe eines Sprachmodells."""
 
         vorlesungssegment = ist_vorlesungssegment(text)
+        dokument_auftrag = will_dokument_erstellen(text)
         dokument_agent_inhalt = ""
         if extra_context:
             dokument_match = re.search(
@@ -2450,7 +2451,13 @@ class Orchestrator:
             vorlesungssegment=vorlesungssegment,
             werkzeuge_vorhanden=tools_available,
         )
-        model_tools_available = faehigkeit.werkzeuge and preferred_spoken is None
+        # Dokumente werden aus dem spezialisierten Agententext deterministisch
+        # gespeichert. Das allgemeine Modell darf vorher kein leeres DOCX erzeugen.
+        model_tools_available = (
+            faehigkeit.werkzeuge
+            and preferred_spoken is None
+            and not dokument_auftrag
+        )
         # Bereits deterministisch ausgefuehrte Werkzeuge merken. Das Modell
         # bekommt deren Ergebnis weiter unten als Kontext. Fordert es dasselbe
         # Werkzeug trotzdem noch einmal an, darf daraus kein zweiter, teurer
@@ -3159,8 +3166,6 @@ class Orchestrator:
         # Bei einem Dokumentenauftrag darf der Entwurf nicht vorab
         # gestreamt und vorgelesen werden. Erst nach dem Speichern folgt
         # eine kurze Rueckmeldung mit dem Dateipfad.
-        dokument_auftrag = will_dokument_erstellen(text)
-
         strom: SpeechStream | None = None
         #: Ob wirklich etwas zu hören war – nicht bloss, ob Text an die
         #: Sprachausgabe gereicht wurde.
@@ -3454,7 +3459,9 @@ class Orchestrator:
                         "Gib ausschliesslich den Dokumentinhalt aus. Rufe KEIN Werkzeug auf."
                     )
                     inhaltsantwort = await self._providers.chat(
-                        list(messages) + [ChatMessage(role="user", content=inhaltsauftrag)]
+                        list(messages) + [ChatMessage(role="user", content=inhaltsauftrag)],
+                        preferred="openrouter_2",
+                        free_only=True,
                     )
                     kandidat = _dokumenttext_bereinigen(
                         getattr(inhaltsantwort, "text", "") or ""
