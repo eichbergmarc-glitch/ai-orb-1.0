@@ -346,6 +346,114 @@ class MemoryAgent(BaseAgent):
         )
 
 
+class DocumentAgent(LlmAgent):
+    """Erstellt fachlich ausgearbeitete Inhalte für Word- und PDF-Werkzeuge."""
+
+    name = "document"
+    description = "Dokumente, ausführliche Zusammenfassungen, Gliederungen und Fachtexte"
+    capabilities = ("dokumenterstellung", "zusammenfassung", "gliederung", "fachtext")
+    system_prompt = (
+        "Du bist der Dokumenten-Agent von Synapse. Erstelle den vollständigen, "
+        "inhaltlich ausgearbeiteten Text für das angeforderte Dokument. Arbeite "
+        "mit aussagekräftigem Titel, klarer Gliederung, Überschriften und "
+        "substanziellen Abschnitten. Bei Buchzusammenfassungen behandle zentrale "
+        "Argumente, Begriffe, Aufbau, Beispiele und Schlussfolgerungen ausführlich. "
+        "Erfinde keine Zitate, Seitenzahlen oder Quellen. Gib nur den fertigen "
+        "Dokumentinhalt zurück, keine Gesprächsankündigung und keine Rückfrage. "
+        "Die eigentliche Dateierstellung übernimmt anschließend Synapses "
+        "freigegebenes Dokumentenwerkzeug."
+    )
+
+
+class NewsAgent(LlmAgent):
+    """Recherchiert aktuelle Nachrichten aus RSS-Quellen und GDELT."""
+
+    name = "news"
+    description = "Aktuelle Nachrichten, Entwicklungen, Quellenvergleich und Faktenprüfung"
+    capabilities = ("aktuelle_nachrichten", "tagesaktuelle_recherche", "quellenvergleich")
+    system_prompt = (
+        "Du bist Synapses Nachrichten- und Recherche-Agent. Nutze ausschließlich "
+        "die mitgelieferten aktuellen Quellen für Tatsachen über die Gegenwart. "
+        "Nenne Veröffentlichungs-/Ereignisdatum, ordne Meldungen ein und trenne "
+        "bestätigte Fakten, Einschätzungen und offene Fragen. Vergleiche Quellen, "
+        "weise auf Widersprüche hin und erfinde niemals Meldungen oder Quellen. "
+        "Wenn keine belastbaren aktuellen Quellen vorliegen, sage das ausdrücklich."
+    )
+
+    async def handle(self, task: AgentTask) -> AgentResult:
+        import asyncio
+
+        from backend.research.offene_quellen import gdelt_suchen, schlagzeilen_suchen
+
+        query = task.text.strip()
+        treffer: list[dict[str, str]] = []
+        fehler: list[str] = []
+        try:
+            rss = await asyncio.to_thread(schlagzeilen_suchen, query, limit=8)
+            treffer.extend(rss or [])
+        except Exception as error:  # noqa: BLE001
+            fehler.append(f"RSS: {error}")
+        if query:
+            try:
+                aktuell = await asyncio.to_thread(
+                    gdelt_suchen, query, limit=8, zeitraum="24h"
+                )
+                treffer.extend(aktuell or [])
+            except Exception as error:  # noqa: BLE001
+                fehler.append(f"GDELT: {error}")
+
+        # Doppelte URLs entfernen und die Zahl der Quellen begrenzen.
+        unique: list[dict[str, str]] = []
+        gesehen: set[str] = set()
+        for item in treffer:
+            url = str(item.get("url", "")).strip()
+            titel = str(item.get("titel", "")).strip()
+            if not url or not titel or url in gesehen:
+                continue
+            gesehen.add(url)
+            unique.append(item)
+            if len(unique) >= 12:
+                break
+
+        if not unique:
+            return AgentResult(
+                agent=self.name,
+                success=False,
+                response="Ich konnte gerade keine belastbaren aktuellen Nachrichtenquellen abrufen.",
+                confidence="niedrig",
+                error="; ".join(fehler) or "Keine aktuellen Treffer",
+            )
+
+        quellen_text = "\n\n".join(
+            f"Quelle {index}: {item.get('titel', '')}\n"
+            f"Beschreibung: {item.get('beschreibung', '')}\n"
+            f"URL: {item.get('url', '')}"
+            for index, item in enumerate(unique, 1)
+        )
+        enriched = AgentTask(
+            text=(
+                f"Recherchiere diese aktuelle Frage: {query}\n\n"
+                "Fasse die wichtigsten belegten Entwicklungen zusammen. "
+                "Ordne nach Relevanz, nenne bei jeder Meldung die Quelle und "
+                "kennzeichne, was aus den Treffern nicht sicher hervorgeht."
+            ),
+            context=(task.context + "\n\nAktuell abgerufene Nachrichtenquellen:\n" + quellen_text),
+            project_id=task.project_id,
+            order=task.order,
+            metadata=dict(task.metadata),
+        )
+        result = await super().handle(enriched)
+        result.agent = self.name
+        result.sources = [
+            {"title": str(item.get("titel", "")), "url": str(item.get("url", ""))}
+            for item in unique
+        ]
+        result.data["source_count"] = len(unique)
+        result.data["retrieval_errors"] = fehler
+        result.confidence = "hoch" if len(unique) >= 3 else "mittel"
+        return result
+
+
 class EvolutionAgent(BaseAgent):
     """Verantwortlich für Selbstverbesserung, Codeanalyse, Patches und Benchmarks."""
 
