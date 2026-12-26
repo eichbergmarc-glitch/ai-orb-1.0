@@ -108,6 +108,15 @@ class HistoryProfessorAgent(BaseAgent):
         self._attempts = 0
         self._last_question = ""
 
+    def _preferred_provider(self) -> str | None:
+        preferred = self.bevorzugtes_modell or None
+        if bool(getattr(self._providers, "local_routing_active", False)):
+            local_selector = getattr(self._providers, "local_provider_for", None)
+            preferred = self.lokales_modell or (
+                local_selector("main") if callable(local_selector) else preferred
+            )
+        return preferred
+
     # --- Aufgabenbearbeitung --------------------------------------------------
 
     async def handle(self, task: AgentTask) -> AgentResult:
@@ -166,15 +175,9 @@ class HistoryProfessorAgent(BaseAgent):
         messages.append(ChatMessage(role="user", content=text))
 
         try:
-            preferred = self.bevorzugtes_modell or None
-            if bool(getattr(self._providers, "local_routing_active", False)):
-                local_selector = getattr(self._providers, "local_provider_for", None)
-                preferred = self.lokales_modell or (
-                    local_selector("main") if callable(local_selector) else preferred
-                )
             response = await self._providers.chat(
                 messages,
-                preferred=preferred,
+                preferred=self._preferred_provider(),
                 free_only=True,
             )
         except ProviderError as error:
@@ -207,7 +210,7 @@ class HistoryProfessorAgent(BaseAgent):
                     ChatMessage(role="system", content=self.system_prompt),
                     ChatMessage(role="user", content="Antworte mit genau: PROFESSOR OK"),
                 ],
-                preferred=self.bevorzugtes_modell or None,
+                preferred=self._preferred_provider(),
                 max_tokens=48,
                 free_only=True,
             )
