@@ -2839,11 +2839,20 @@ class Orchestrator:
             except Exception:  # noqa: BLE001 - darf nie die Antwort verhindern.
                 logger.exception("Buchaenderung liess sich nicht vorab ausfuehren.")
 
-        buchwunsch = (not literaturwunsch) and not buchwunsch_erledigt and re.search(
+        # Ein expliziter Dokument-/Zusammenfassungsauftrag darf nicht als
+        # blosser Buch-Export fehlinterpretiert werden. Sonst wird nur das
+        # vorhandene Buchprojekt exportiert, bevor der angeforderte Inhalt
+        # ueberhaupt erzeugt wird.
+        buchwunsch = (
+            (not literaturwunsch)
+            and not will_dokument_erstellen(text)
+            and not buchwunsch_erledigt
+            and re.search(
             r"\b(öffne|oeffne|zeig|zeige|erstell|erstelle|exportier|exportiere|sehen|anschauen)\w*\b"
             r".{0,80}\b(buch|buches|dokument|manuskript)\b"
             r"|\b(buch|dokument|manuskript)\b.{0,60}\b(öffne|oeffne|zeig|sehen|anschauen|erstell)\w*",
-            text, re.IGNORECASE,
+                text, re.IGNORECASE,
+            )
         )
         if tools_available and buchwunsch and self._tool_engine is not None:
             try:
