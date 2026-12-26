@@ -303,7 +303,8 @@ class VorlesungsSession:
     #: ganzen Satz als Thema.
     _THEMA_MUSTER_MIT_FACH = re.compile(
         _LEHRWORT
-        + r"\s+(?P<fach>(?!(?:über|ueber|zu|zum|zur|in|betreffend)\b)"
+        + r"\s+(?:in\s+)?(?:der\s+)?"
+        + r"(?P<fach>(?!(?:über|ueber|zu|zum|zur|in|betreffend)\b)"
         r"[a-zäöüß][a-zäöüß\- ]{1,60}?)"
         + r"\s+(?:über|ueber|zu|zum|zur|in|betreffend)\s+"
         + r"(?:dem\s+|das\s+)?(?:Thema\s+)?(?P<thema>.+)",
