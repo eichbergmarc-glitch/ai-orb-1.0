@@ -717,11 +717,18 @@ def will_dokument_erstellen(text: str) -> bool:
     knapp = " " + " ".join((text or "").lower().split()) + " "
     if re.search(r"\b(lies|lese|lies mir|vorles|vorlesen)\b", knapp):
         return False
-    dokument = any(w in knapp for w in (" dokument", " word", " .docx", " docx", " datei"))
     aktion = any(w in knapp for w in (
         "erstell", "schreib", "verfass", "mach", "generier", "speicher", "anleg"
     ))
-    return dokument and aktion
+    dokument = any(w in knapp for w in (" dokument", " word", " .docx", " docx", " datei"))
+    # Eine ausdruecklich angeforderte SCHRIFTLICHE Zusammenfassung ist
+    # ebenfalls ein Dokumentauftrag - auch wenn der Benutzer nicht "Word"
+    # oder "Datei" sagt. Reine Bitten um eine Zusammenfassung bleiben davon
+    # unberuehrt und werden normal im Chat beantwortet.
+    schriftliche_zusammenfassung = (
+        " schriftlich" in knapp and " zusammenfass" in knapp
+    )
+    return aktion and (dokument or schriftliche_zusammenfassung)
 
 
 def dokument_titel_aus(text: str) -> str:
