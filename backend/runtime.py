@@ -1011,6 +1011,15 @@ class Runtime:
                     "provider": self.providers.active_name,
                     "agents": self.agents.registry.names(),
                     "tools": self.tools.names(),
+                    "selftest": {
+                        "ran": bool(getattr(self, "startup_selftest_result", {}).get("ran", False)),
+                        "passed": bool(getattr(self, "startup_selftest_result", {}).get("passed", False)),
+                        "summary": str(getattr(self, "startup_selftest_result", {}).get("summary", "")),
+                        "report_path": str(getattr(self, "startup_selftest_result", {}).get("report_path", "")),
+                        "agents": getattr(self, "startup_selftest_result", {}).get("agents", []),
+                        "checks": getattr(self, "startup_selftest_result", {}).get("checks", []),
+                        "fingerprint": str(getattr(self, "startup_selftest_result", {}).get("fingerprint", "")),
+                    },
                     # Ehrlich statt beruhigend: Wer hier nachsieht, erfährt,
                     # was beim Start nicht geklappt hat.
                     "startfehler": dict(self.startfehler),
