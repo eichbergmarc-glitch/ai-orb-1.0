@@ -305,57 +305,61 @@ class DesktopAgent(BaseAgent):
 
 
 class VisionAgent(BaseAgent):
-    """Verantwortlich für Bildschirm, OCR, Bilder, Diagramme und UI-Erkennung.
-
-    Die Bildauswertung benötigt zusätzliche Komponenten (Bildschirmaufnahme
-    und OCR), die nicht Teil der Grundinstallation sind. Fehlen sie, meldet
-    der Agent dies ausdrücklich, statt stillschweigend nichts zu tun.
-    """
+    """Leitet Bildschirm-Lese- und Bildbeschreibungsaufträge an die VisionEngine."""
 
     name = "vision"
-    description = "Bildschirm, OCR, Bilder, Diagramme, UI-Erkennung"
+    description = "Bildschirm lesen, OCR und freigegebene Bildbeschreibung"
     capabilities = ("bildschirm", "ocr", "bildanalyse", "ui_erkennung")
     requires_llm = False
-    system_prompt = "Wertet Bildschirminhalte und Bilder aus."
+    system_prompt = "Wertet Bildschirminhalte nur nach ausdrücklicher Freigabe aus."
+
+    def __init__(self, vision_engine: Any | None = None) -> None:
+        super().__init__()
+        self._vision = vision_engine
+
+    def attach_engine(self, vision_engine: Any) -> None:
+        self._vision = vision_engine
 
     async def handle(self, task: AgentTask) -> AgentResult:
-        available, missing = self._check_dependencies()
-        if not available:
+        if task.metadata.get("selftest"):
+            available = self._vision is not None and bool(self._vision.enabled)
             return AgentResult(
                 agent=self.name,
-                success=False,
-                response=(
-                    "Für die Bildauswertung fehlen noch Komponenten auf diesem System: "
-                    + ", ".join(missing)
-                    + ". Installiere sie, damit ich Bildschirminhalte auswerten kann."
-                ),
-                error="dependencies_missing",
-                data={"missing": missing},
+                success=available,
+                response=("VisionEngine verbunden." if available else "VisionEngine nicht verfügbar oder deaktiviert."),
+                error="" if available else "vision_engine_unavailable",
+                data={"selftest": True, "engine_connected": self._vision is not None},
+            )
+        if self._vision is None:
+            return AgentResult(
+                agent=self.name, success=False,
+                response="Die Bildschirm-Auswertung ist nicht mit der VisionEngine verbunden.",
+                error="vision_engine_unavailable",
             )
 
-        # Die konkrete Auswertung wird über einen Skill bereitgestellt
-        # (Skill-System, v3 Phase 6) und hier eingehängt.
+        import re
+
+        monitor = max(1, int(task.metadata.get("monitor", 1) or 1))
+        describe = bool(re.search(
+            r"\b(beschreib|was siehst|was ist zu sehen|erkennst du|analysier)",
+            task.text, re.IGNORECASE,
+        ))
+        if describe:
+            result = await self._vision.describe_screen(
+                task.text, monitor=monitor, actor="vision"
+            )
+        else:
+            result = await self._vision.read_screen(
+                monitor=monitor, actor="vision"
+            )
         return AgentResult(
             agent=self.name,
-            success=False,
-            response=(
-                "Es ist derzeit kein Vision-Skill installiert. "
-                "Ich kann einen entsprechenden Skill vorschlagen, wenn du möchtest."
-            ),
-            error="no_vision_skill",
+            response=result.answer or result.error,
+            success=result.ok,
+            confidence="hoch" if result.ok else "niedrig",
+            error=result.error,
+            data=result.to_dict(),
         )
-
-    @staticmethod
-    def _check_dependencies() -> tuple[bool, list[str]]:
-        """Prüft, ob die für die Bildauswertung nötigen Pakete vorhanden sind."""
-
-        missing: list[str] = []
-        for module, package in (("PIL", "Pillow"), ("pytesseract", "pytesseract")):
-            try:
-                __import__(module)
-            except ImportError:
-                missing.append(package)
-        return (not missing), missing
 
 
 class VoiceAgent(BaseAgent):
