@@ -175,6 +175,7 @@ class Runtime:
             evolution_engine=self.evolution,
             security=self.security,
         )
+        self.cognitive.attach_agents(self.agents)
 
         self.skills = SkillManager(
             memory=self.memory,
