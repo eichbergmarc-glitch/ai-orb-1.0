@@ -133,8 +133,8 @@ class AgentRegistry:
         """Stellt die bereits für denselben Quellstand geprüften Agenten wieder her."""
         passed = {
             str(report.get("agent", ""))
-            for report in reports
-            if report.get("passed") and report.get("agent")
+            for report in (reports or [])
+            if isinstance(report, dict) and report.get("passed") and report.get("agent")
         }
         with self._lock:
             self._tested.update(passed)
