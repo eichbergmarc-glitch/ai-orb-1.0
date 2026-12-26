@@ -73,7 +73,7 @@ class AgentRegistry:
 
         # LLM-Agenten pruefen den echten Modellzugriff, jedoch ausschliesslich
         # ueber Provider, die nachweislich kostenlos oder lokal sind.
-        if agent.requires_llm and callable(getattr(agent, "self_test", None)):
+        if callable(getattr(agent, "self_test", None)):
             try:
                 probe = await agent.self_test()
             except Exception as error:  # noqa: BLE001 - ein Agent darf den Gesamtbericht nicht abbrechen.
