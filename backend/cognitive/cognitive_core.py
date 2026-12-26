@@ -269,9 +269,9 @@ class CognitiveCore:
         # Diesen klaren Auftrag deterministisch ausfuehren statt ihn dem
         # Sprachmodell als optionalen Werkzeugaufruf zu ueberlassen.
         lernlauf = re.search(
-            r"\\b(?:lern(?:-?lauf)|forschungs(?:-?lauf))\\s+"
-            r"(?:starten|starte|beginnen|beginne|ausfuehren|ausführen)\\b"
-            r"(?:\\s+(?:zu|ueber|über|zum thema)\\s+(.+?))?\\s*[.!?]*$",
+            r"\b(?:lern(?:-?lauf)|forschungs(?:-?lauf))\s+"
+            r"(?:starten|starte|beginnen|beginne|ausfuehren|ausführen)\b"
+            r"(?:\s+(?:zu|ueber|über|zum thema)\s+(.+?))?\s*[.!?]*$",
             text,
             re.IGNORECASE,
         )
