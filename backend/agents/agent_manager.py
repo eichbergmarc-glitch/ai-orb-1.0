@@ -89,6 +89,21 @@ class AgentManager:
             str(name): str(engine or "")
             for name, engine in (agents_config.get("lokale_modelle", {}) or {}).items()
         }
+        # Aufgabenspezifische lokale Standardmodelle. Diese Provider sind
+        # bereits in der Standardkonfiguration vorhanden; fehlt ein Modell
+        # auf dem Rechner, greift die normale kostenlose Fallback-Reihenfolge.
+        lokale_vorgaben = {
+            "conversation": "synapse_lokal",
+            "reasoning": "ollama_richter",
+            "research": "lmstudio",
+            "news": "ollama_fast",
+            "document": "lmstudio",
+            "visualization": "lmstudio_fast",
+            "history": "lmstudio",
+            "coding": "ollama_richter",
+        }
+        for name, provider in lokale_vorgaben.items():
+            self._lokale_modell_zuordnung.setdefault(name, provider)
         # Subagenten erhalten standardmaessig einen kostenlosen OpenRouter-
         # Router. ProviderManager filtert zusaetzlich jede kostenpflichtige
         # Ausweichmoeglichkeit heraus; lokale Modelle bleiben ebenfalls erlaubt.
