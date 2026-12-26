@@ -103,6 +103,18 @@ def _dokumenttext_bereinigen(text: str) -> str:
     return "\n".join(zeilen).strip()
 
 
+def _dokument_agent_inhalt_aus(extra_context: str | None) -> str:
+    """Liest den vollstaendigen Agententext unabhaengig von Kontextkuerzungen."""
+    if not extra_context:
+        return ""
+    match = re.search(
+        r"(?s)\[AI-ORB-DOKUMENT-INHALT-BEGIN\]\s*(.*?)\s*"
+        r"\[AI-ORB-DOKUMENT-INHALT-END\]",
+        str(extra_context),
+    )
+    return _dokumenttext_bereinigen(match.group(1)) if match else ""
+
+
 def _dokument_mindestlaenge(auftrag: str) -> int:
     """Legt fuer angeforderte Zusammenfassungen eine echte Mindestsubstanz fest."""
     text = str(auftrag or "").casefold()
@@ -2359,15 +2371,7 @@ class Orchestrator:
 
         vorlesungssegment = ist_vorlesungssegment(text)
         dokument_auftrag = will_dokument_erstellen(text)
-        dokument_agent_inhalt = ""
-        if extra_context:
-            dokument_match = re.search(
-                r"(?s)\[AI-ORB-DOKUMENT-INHALT-BEGIN\]\s*(.*?)\s*"
-                r"\[AI-ORB-DOKUMENT-INHALT-END\]",
-                str(extra_context),
-            )
-            if dokument_match:
-                dokument_agent_inhalt = _dokumenttext_bereinigen(dokument_match.group(1))
+        dokument_agent_inhalt = _dokument_agent_inhalt_aus(extra_context)
         # Der vollstaendige Abschnittsauftrag gehoert in den temporaeren
         # Kontext, nicht 24-mal in den dauerhaften Gespraechsverlauf. Dort
         # reicht die semantische Benutzerhandlung. Das haelt Folgeabschnitte
