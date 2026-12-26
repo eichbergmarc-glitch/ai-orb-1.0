@@ -7,6 +7,7 @@ registriert und getestet werden, bevor er Aufgaben erhält.
 
 from __future__ import annotations
 
+import asyncio
 import threading
 from typing import Any
 
@@ -75,7 +76,7 @@ class AgentRegistry:
         # ueber Provider, die nachweislich kostenlos oder lokal sind.
         if callable(getattr(agent, "self_test", None)):
             try:
-                probe = await agent.self_test()
+                probe = await asyncio.wait_for(agent.self_test(), timeout=30.0)
             except Exception as error:  # noqa: BLE001 - ein Agent darf den Gesamtbericht nicht abbrechen.
                 logger.exception("Selbsttest des Agenten '%s' fehlgeschlagen.", name)
                 probe = {
@@ -100,7 +101,10 @@ class AgentRegistry:
                 else "Prompt oder Fähigkeiten fehlen."
             )
         else:
-            result = await agent.run(AgentTask(text="selbsttest", metadata={"selftest": True}))
+            result = await asyncio.wait_for(
+                agent.run(AgentTask(text="selbsttest", metadata={"selftest": True})),
+                timeout=15.0,
+            )
             passed = result.agent == agent.name and bool(result.success)
             message = (
                 str(result.response or "Der Agent hat den Test bestanden.")
