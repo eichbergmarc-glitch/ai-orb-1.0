@@ -25,6 +25,7 @@ class _FakeAntwort:
 class _FakeProviderManager:
     def __init__(self):
         self.gesehene_preferred = "NICHT_GESETZT"
+        self.gesehenes_free_only = False
         self.local_routing_active = False
 
     def local_provider_for(self, role="main"):
@@ -32,6 +33,7 @@ class _FakeProviderManager:
 
     async def chat(self, messages, *, preferred=None, **kw):
         self.gesehene_preferred = preferred
+        self.gesehenes_free_only = bool(kw.get("free_only", False))
         return _FakeAntwort("ok")
 
 
@@ -50,6 +52,15 @@ def test_agent_reicht_sein_wunschmodell_durch():
     assert pm.gesehene_preferred == "ollama", (
         "Der Agent gibt sein Wunschmodell nicht an den Umschalter weiter."
     )
+
+
+def test_subagenten_verlangen_ausschliesslich_kostenlose_provider():
+    pm = _FakeProviderManager()
+    agent = _TestAgent(pm)
+
+    asyncio.run(agent.handle(AgentTask(text="Fachfrage")))
+
+    assert pm.gesehenes_free_only is True
 
 
 def test_ohne_wunsch_bleibt_es_beim_aktiven_modell():
