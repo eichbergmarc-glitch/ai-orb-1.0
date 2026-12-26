@@ -1065,6 +1065,15 @@ class ToolEngine:
                 "wissen_merken", "wissen_zeigen", "wissen_aneignen",
                 "studium_starten", "lernstand_zeigen", "vorlesung_erstellen",
             )
+        # Folien sind ein eigenes sichtbares Werkzeug. Es muss dem Modell
+        # bei Vorlesungen und ausdruecklichen Praesentationswuenschen angeboten
+        # werden; sonst kann der Visualisierungsagent nur einen Plan liefern.
+        if any(w in knapp for w in (
+            "vorlesung", "präsentation", "praesentation", "folien",
+            "zeitstrahl", "historische entwicklung", "animation",
+            "visualisier", "doppelspalt",
+        )):
+            dazu("folien_zeigen")
 
         # Ergaenzt 15.11.2026 - ohne diese Gruppen bekamen "wechsle die
         # Animation" oder "erzaehl mir zu den Ausfaellen" den vollen Katalog.
