@@ -414,10 +414,13 @@ class CognitiveCore:
                         )
                     if "document" in distribution.engines:
                         extra_context += (
-                            "\n\nDOKUMENTENAUFTRAG: Verwende den oben erzeugten "
-                            "vollständigen Dokumentinhalt unverändert als Grundlage "
-                            "für die vom Benutzer gewünschte Word-/PDF-Datei. "
-                            "Rufe das passende freigegebene Dateierstellungswerkzeug auf."
+                            "\n\n[AI-ORB-DOKUMENT-INHALT-BEGIN]\n"
+                            + agent_result.answer.text.strip()
+                            + "\n[AI-ORB-DOKUMENT-INHALT-END]\n"
+                            "DOKUMENTENAUFTRAG: Der Text zwischen den Markierungen "
+                            "ist der vom Dokumenten-Agenten erzeugte vollständige Inhalt. "
+                            "Er muss unverändert als Dokumentinhalt verwendet werden; "
+                            "nicht durch eine kurze Zusammenfassung ersetzen."
                         )
                     if "research" in distribution.engines:
                         extra_context += (
