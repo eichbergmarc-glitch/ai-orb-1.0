@@ -15,6 +15,7 @@ from __future__ import annotations
 import asyncio
 import contextlib
 import time
+from urllib.parse import urlsplit
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager, suppress
 from typing import Any
@@ -855,10 +856,17 @@ class ProviderManager:
         provider = self._providers.get(name)
         if provider is None:
             return False
-        if bool(getattr(provider, "is_local", False)):
-            return True
-        model = str(getattr(provider, "model", "") or "").strip().lower()
         settings = getattr(provider, "settings", {}) or {}
+        if bool(getattr(provider, "is_local", False)):
+            # Ein Ollama-Endpunkt auf einem entfernten Server ist nicht
+            # automatisch kostenlos. Nur Loopback-Modelle gelten ohne
+            # ausdrückliche free_tier-Freigabe als kostenfrei.
+            base_url = str(settings.get("base_url", "") or "").strip()
+            host = urlsplit(base_url).hostname if base_url else ""
+            if not host or host.lower() in {"localhost", "127.0.0.1", "::1"}:
+                return True
+            return bool(settings.get("free_tier", False))
+        model = str(getattr(provider, "model", "") or "").strip().lower()
         return (
             model == "openrouter/free"
             or model.endswith(":free")
