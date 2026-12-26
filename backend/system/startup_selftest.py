@@ -338,9 +338,14 @@ class StartupSelfTest:
         except OSError:
             logger.exception("Selbsttest-Protokoll oder Statusdatei konnte nicht gespeichert werden.")
 
+        agenten_uebersprungen = sum(bool(item.get("skipped")) for item in agent_reports)
+        agenten_bestanden = sum(
+            bool(item.get("passed")) and not bool(item.get("skipped"))
+            for item in agent_reports
+        )
         summary = (
             f"Systemtest nach Änderung: {'bestanden' if passed else 'mit Fehlern'}; "
-            f"{sum(bool(item.get('passed')) for item in agent_reports)}/{len(agent_reports)} Agenten, "
+            f"{agenten_bestanden} Agenten bestanden, {agenten_uebersprungen} optional übersprungen, "
             f"{sum(bool(item.get('passed')) for item in checks)}/{len(checks)} Funktionsprüfungen."
         )
         logger.info("%s Protokoll: %s", summary, report_path)
