@@ -98,6 +98,29 @@ class StartupSelfTest:
         )
         temporary.replace(path)
 
+    @staticmethod
+    def _test_document_handoff() -> dict[str, Any]:
+        from backend.orchestrator.orchestrator import _dokument_agent_inhalt_aus
+
+        sample = (
+            "Kontext davor\\n[AI-ORB-DOKUMENT-INHALT-BEGIN]\\n"
+            "# Hauptteil\\nEin vollständiger inhaltlicher Absatz.\\n"
+            "[AI-ORB-DOKUMENT-INHALT-END]\\nKontext danach"
+        )
+        extracted = _dokument_agent_inhalt_aus(sample)
+        passed = (
+            extracted.startswith("# Hauptteil")
+            and "vollständiger inhaltlicher Absatz" in extracted
+            and "Kontext davor" not in extracted
+            and "Kontext danach" not in extracted
+        )
+        return {
+            "name": "Dokumenten-Agent-Übergabe",
+            "passed": passed,
+            "detail": "Der vollständige Agententext wird unabhängig vom Gesprächskontext extrahiert."
+                if passed else "Dokumenten-Agent-Inhalt wurde nicht korrekt isoliert.",
+        }
+
     async def _test_word_export(self) -> dict[str, Any]:
         from backend.tools.word_tools import (
             CreateWordTool,
@@ -219,6 +242,7 @@ class StartupSelfTest:
             }]
 
         checks: list[dict[str, Any]] = []
+        checks.append(self._test_document_handoff())
         try:
             checks.append(await self._test_word_export())
         except Exception as error:  # noqa: BLE001
