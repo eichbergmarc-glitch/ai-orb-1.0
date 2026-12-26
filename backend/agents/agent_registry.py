@@ -93,11 +93,19 @@ class AgentRegistry:
                     "passed": False,
                     "message": f"{type(error).__name__}: {error}",
                 }
-            passed = bool(probe.get("passed"))
+            skipped = name == "email" and not bool(probe.get("configured"))
+            passed = bool(probe.get("passed")) or skipped
             message = str(probe.get("message", "Modelltest ohne Meldung."))
+            if skipped:
+                message = (
+                    "Übersprungen: Gmail ist optional und wurde nicht eingerichtet. "
+                    "Alle anderen Synapse-Funktionen bleiben davon unberührt."
+                )
             report = {
                 "agent": name,
                 "passed": passed,
+                "skipped": skipped,
+                "status": "skipped" if skipped else ("passed" if passed else "failed"),
                 "message": message,
                 "duration_seconds": round(time.monotonic() - started, 2),
             }
