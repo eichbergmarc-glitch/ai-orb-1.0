@@ -2491,6 +2491,9 @@ class VoicePipeline:
                 await self._say("Die Vorlesung ist pausiert.", emotion="freundlich")
                 return
             if vorlesungsbefehl == "start":
+                # Ein neuer Themenstart verwirft den noch geplanten Folgeabschnitt
+                # der vorherigen Vorlesung, bevor der neue Stand angelegt wird.
+                self._vorlesung_timer_abbrechen()
                 auftrag = self._vorlesung.starten(match.command)
                 await self._respond(auftrag, turn, vorlesungszug=True)
                 return
@@ -2983,6 +2986,9 @@ class VoicePipeline:
             self._wake()
             return
         if vorlesungsbefehl == "start":
+            # Ein neuer Themenstart verwirft den noch geplanten Folgeabschnitt
+            # der vorherigen Vorlesung, bevor der neue Stand angelegt wird.
+            self._vorlesung_timer_abbrechen()
             text = self._vorlesung.starten(text)
             vorlesungszug = True
         elif vorlesungsbefehl == "fortsetzen":
