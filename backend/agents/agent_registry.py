@@ -122,7 +122,11 @@ class AgentRegistry:
 
         report = {"agent": name, "passed": passed, "message": message}
         if not agent.requires_llm and "result" in locals() and getattr(result, "data", None):
-            report["details"] = dict(result.data)
+            report["details"] = {
+                str(key): value
+                for key, value in result.data.items()
+                if isinstance(value, (str, int, float, bool)) or value is None
+            }
         return report
 
     def restore_tested(self, reports: list[dict[str, Any]]) -> None:
