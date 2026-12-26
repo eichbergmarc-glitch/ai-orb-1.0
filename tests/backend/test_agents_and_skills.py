@@ -322,3 +322,21 @@ def test_cognitive_orchestrator_routes_analysis_to_reasoning():
     router = CognitiveOrchestrator(classifier=None)
     result = router.distribute("Analysiere die Ursachen der Inflation")
     assert result.engines == ["reasoning"]
+
+
+
+async def test_voice_agent_uses_connected_voice_pipeline():
+    from backend.agents.standard_agents import VoiceAgent
+
+    class _Voice:
+        def is_ready(self):
+            return True
+
+        async def say(self, text):
+            return text == "Guten Morgen"
+
+    agent = VoiceAgent()
+    agent.attach_pipeline(_Voice())
+    result = await agent.run(AgentTask(text="Guten Morgen"))
+    assert result.success is True
+    assert result.response == "Text wurde gesprochen."
