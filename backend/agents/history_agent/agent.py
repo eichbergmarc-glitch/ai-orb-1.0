@@ -39,21 +39,21 @@ def _vorlesungsthema(text: str) -> str:
     """Liest das ausdrueckliche Thema einer neuen oder internen Vorlesung."""
     roh = str(text or "")
     marker = re.search(
-        r"(?im)^\\s*(?:THEMA|VORLESUNGSTHEMA)\\s*:\\s*(.+)$",
+        r"(?im)^\s*(?:THEMA|VORLESUNGSTHEMA)\s*:\s*(.+)$",
         roh,
     )
     if marker:
         thema = marker.group(1).strip()
     else:
         match = re.search(
-            r"(?i)\\b(?:vorlesung|vortrag|seminar)\\b.{0,120}?"
-            r"\\b(?:über|ueber|zu|zum|zur)\\s+(?:(?:das|die|der)\\s+)?"
-            r"(?:thema\\s+)?(.+?)(?:[.!?]|$)",
+            r"(?i)\b(?:vorlesung|vortrag|seminar)\b.{0,120}?"
+            r"\b(?:über|ueber|zu|zum|zur)\s+(?:(?:das|die|der)\s+)?"
+            r"(?:thema\s+)?(.+?)(?:[.!?]|$)",
             roh,
         )
         thema = match.group(1).strip() if match else ""
-    thema = re.sub(r"^(?:das|die|der|den|dem)\\s+", "", thema, flags=re.IGNORECASE)
-    return thema.strip(" \\t.,;:!?") 
+    thema = re.sub(r"^(?:das|die|der|den|dem)\s+", "", thema, flags=re.IGNORECASE)
+    return thema.strip(" \t.,;:!?") 
 
 
 class HistoryProfessorAgent(BaseAgent):
