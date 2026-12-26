@@ -386,8 +386,10 @@ class FolienZeigen(Tool):
         p = Praesentation(titel=titel)
         p.hinzufuegen(Folie(art="titel", titel=titel))
 
+        thema_angabe = str(arguments.get("thema", "") or "").strip()
         gesucht = 0
         max_bilder = 5
+        hat_zeitstrahl = False
         for eintrag in roh[:12]:
             if not isinstance(eintrag, dict):
                 continue
@@ -401,9 +403,12 @@ class FolienZeigen(Tool):
             if animation not in ("doppelspalt", "zeitstrahl"):
                 animation = ""
             begriff = str(eintrag.get("bild", "") or "").strip()
-            if not animation and not begriff and punkte:
-                begriff = folientitel or " ".join(punkte[:2])
-            if not animation and begriff and gesucht < max_bilder:
+            if animation == "zeitstrahl":
+                hat_zeitstrahl = True
+            # Keine automatische Bildsuche aus einem allgemeinen Folientitel:
+            # das führte bei historischen Themen zu hübschen, aber sachfremden Treffern.
+            # Der Visualisierungs-Agent muss einen konkreten Bildgegenstand liefern.
+            if begriff and gesucht < max_bilder:
                 kontext = f"{folientitel}. {' '.join(punkte)}"
                 bildpfad, nachweis = await asyncio.to_thread(
                     _bild_besorgen,
@@ -424,11 +429,25 @@ class FolienZeigen(Tool):
                 quelle=str(eintrag.get("quelle", "") or "").strip(),
             ))
 
+        # Kolonialgeschichte erhält immer eine sichtbare, thematisch passende
+        # Zeitachse, selbst wenn das Modell das Animationsfeld versehentlich auslässt.
+        if not hat_zeitstrahl and re.search(r"kolonial|dekolon|imperialismus", thema_angabe + " " + titel, re.IGNORECASE):
+            p.hinzufuegen(Folie(
+                art="animation",
+                titel="Zeitliche Entwicklung von Kolonialismus und Dekolonisierung",
+                punkte=(
+                    "Frühe europäische Expansion und Handelsstützpunkte",
+                    "Ausbau kolonialer Herrschaft und imperialer Konkurrenz",
+                    "Antikoloniale Bewegungen und Unabhängigkeitskämpfe",
+                    "Dekolonisierung und fortwirkende Abhängigkeiten",
+                ),
+                animation="zeitstrahl",
+            ))
+
         ziel = _speicherort(titel)
         p.speichern(ziel)
         geoeffnet = _oeffnen(ziel)
 
-        thema_angabe = str(arguments.get("thema", "") or "").strip()
         if thema_angabe:
             treffer = thema_suchen(thema_angabe)
             if treffer is not None:
