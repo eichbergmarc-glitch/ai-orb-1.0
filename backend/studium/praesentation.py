@@ -78,7 +78,7 @@ SCHRIFT_MATT = "#93a4bd"
 #: Megabyte ergäben eine Datei, die kein Browser mehr gern öffnet.
 _BILD_HOECHSTENS = 3 * 1024 * 1024
 
-ARTEN = ("titel", "abschnitt", "inhalt", "bild", "zitat", "quellen")
+ARTEN = ("titel", "abschnitt", "inhalt", "bild", "zitat", "quellen", "animation")
 
 
 @dataclass(slots=True)
@@ -98,6 +98,8 @@ class Folie:
     zitat: str = ""
     quelle: str = ""
     sprechtext: str = ""
+    #: Geprueftes Preset statt beliebigem, ungeprueftem HTML/JavaScript.
+    animation: str = ""
 
     def __post_init__(self) -> None:
         if self.art not in ARTEN:
@@ -224,11 +226,41 @@ def _punkte_html(punkte: tuple[str, ...]) -> str:
     return f"<ul>{zeilen}</ul>"
 
 
+def _animation_html(kennung: str) -> str:
+    """Liefert eine kleine, lokale Animation aus geprüften Vorlagen."""
+    if kennung == "doppelspalt":
+        return """<div class='wissenschafts-animation'><style>
+        .ds{width:min(100%,760px);margin:1rem auto;background:#101b2b;border-radius:18px;padding:18px}
+        .ds svg{width:100%;height:auto}.ds .teilchen{fill:#ffd166;animation:flug 3s linear infinite}
+        .ds .teilchen:nth-of-type(2){animation-delay:-1s}.ds .teilchen:nth-of-type(3){animation-delay:-2s}
+        .ds .streifen{fill:#66c2ff;opacity:.8}.ds .schirm{fill:#dbeafe}
+        @keyframes flug{0%{transform:translate(0,0);opacity:0}10%{opacity:1}90%{opacity:1}100%{transform:translate(520px,0);opacity:0}}
+        @media(prefers-reduced-motion:reduce){.ds .teilchen{animation:none;opacity:1}}
+        </style><div class='ds'><svg viewBox='0 0 760 270' role='img' aria-label='Schematische Animation des Doppelspaltexperiments'>
+        <circle cx='38' cy='135' r='24' fill='#eb6834'/><text x='38' y='180' fill='#e8eef7' text-anchor='middle' font-size='14'>Quelle</text>
+        <path d='M180 25V108 M180 162V245' stroke='#93a4bd' stroke-width='12'/><path d='M180 108V162' stroke='#66c2ff' stroke-width='12'/>
+        <rect x='690' y='25' width='12' height='220' class='schirm'/>
+        <g class='streifen'><circle cx='696' cy='135' r='7'/><circle cx='696' cy='88' r='5'/><circle cx='696' cy='182' r='5'/><circle cx='696' cy='51' r='3'/><circle cx='696' cy='219' r='3'/></g>
+        <circle class='teilchen' cx='55' cy='135' r='6'/><circle class='teilchen' cx='55' cy='135' r='6'/><circle class='teilchen' cx='55' cy='135' r='6'/>
+        <text x='180' y='265' fill='#e8eef7' text-anchor='middle' font-size='13'>Doppelspalt</text><text x='696' y='265' fill='#e8eef7' text-anchor='middle' font-size='13'>Schirm</text>
+        </svg><p style='color:#e8eef7'>Schematisch: Einzelne Quantenobjekte treffen ein; das Muster entsteht aus vielen Treffern.</p></div></div>"""
+    if kennung == "zeitstrahl":
+        return """<div class='wissenschafts-animation'><style>
+        .zt{display:flex;align-items:center;gap:12px;margin:2rem 0;padding:24px;background:#101b2b;border-radius:16px;color:#e8eef7;overflow:hidden}
+        .zt .punkt{flex:1;text-align:center;animation:auftauchen 1s both}.zt .punkt:nth-child(2){animation-delay:.7s}.zt .punkt:nth-child(3){animation-delay:1.4s}.zt .punkt:nth-child(4){animation-delay:2.1s}
+        .zt i{display:block;width:18px;height:18px;border-radius:50%;background:#66c2ff;margin:0 auto 10px;box-shadow:0 0 18px #66c2ff}
+        @keyframes auftauchen{from{opacity:.1;transform:translateY(16px)}to{opacity:1;transform:translateY(0)}}
+        @media(prefers-reduced-motion:reduce){.zt .punkt{animation:none}}
+        </style><div class='zt'><div class='punkt'><i></i>Ursprung</div><div class='punkt'><i></i>Wandel</div><div class='punkt'><i></i>Umbruch</div><div class='punkt'><i></i>Folgen</div></div></div>"""
+    return ""
+
+
 def _folie_html(folie: Folie, nummer: int) -> str:
     titel = html.escape(folie.titel)
     teile: list[str] = []
     bild = _bild_einbetten(folie.bild)
     figur = ""
+    animation = _animation_html(folie.animation) if folie.animation else ""
     if bild:
         nachweis = (
             f"<figcaption>{html.escape(folie.bildnachweis)}</figcaption>"
@@ -256,6 +288,14 @@ def _folie_html(folie: Folie, nummer: int) -> str:
             teile.append(f"<p class='quelle'>{html.escape(folie.quelle)}</p>")
         if figur:
             teile.append(figur)
+    elif folie.art == "animation":
+        if titel:
+            teile.append(f"<h2>{titel}</h2>")
+        if animation:
+            teile.append(animation)
+        textblock = _punkte_html(folie.punkte)
+        if textblock:
+            teile.append(textblock)
     else:
         if titel:
             teile.append(f"<h2>{titel}</h2>")
