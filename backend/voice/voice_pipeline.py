@@ -1594,18 +1594,25 @@ class VoicePipeline:
             # Stop-Wort?" reicht das kleine Modell; ein Fenster, das
             # aelter als ein paar Sekunden ist, ist ohnehin kein Stop mehr.
             if self._listening_for_stop:
-                if not self._eigene_stimme_erkannt(path):
-                    logger.debug("Unterbrechung ueberhoert: keine bestaetigte Benutzerstimme.")
-                    return
+                # Das Stop-Wort ist eine Notbremse und darf nicht an der
+                # Sprecherpruefung scheitern: Ein kurzer Ausruf liefert oft
+                # keinen verlaesslichen Stimmabdruck. Deshalb zuerst mit dem
+                # kleinen Erkenner pruefen und erst danach normale
+                # Unterbrechungen anhand der Benutzerstimme verwerfen.
                 erkenner = (
                     self._transcriber
                     if self._stop_transcriber.load_failed
                     else self._stop_transcriber
                 )
                 transcript = await erkenner.transcribe(path, verfallen_nach=6.0)
-                if self._contains_stop_word(transcript.text):
+                sicherheit = float(getattr(transcript, "confidence", 1.0) or 1.0)
+                schwelle = float(getattr(self, "_fremd_mindestsicherheit", 0.0) or 0.0)
+                if sicherheit >= schwelle and self._contains_stop_word(transcript.text):
                     logger.info("Stop-Wort erkannt – Sprachausgabe wird beendet.")
-                    self.interrupt()
+                    self.verarbeitung_abbrechen()
+                    return
+                if not self._eigene_stimme_erkannt(path):
+                    logger.debug("Unterbrechung ueberhoert: keine bestaetigte Benutzerstimme.")
                 return
 
             if self._processing or self._turn_claimed:
