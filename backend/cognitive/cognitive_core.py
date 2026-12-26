@@ -393,8 +393,11 @@ class CognitiveCore:
                         extra_context += (
                             "\n\nVISUALISIERUNGSAUFTRAG: Erzeuge aus dem Plan eine passende "
                             "Präsentation mit dem freigegebenen Werkzeug folien_zeigen. "
-                            "Verwende bei geeigneten Experimenten die geprüften Presets "
-                            "'doppelspalt' oder 'zeitstrahl' im Feld animation. "
+                            "Bei historischen Vorlesungen muss mindestens eine Folie den "
+                            "zeitlichen Ablauf als echte Animation mit animation='zeitstrahl' "
+                            "zeigen; bei Kolonialgeschichte sollen zusätzlich betroffene "
+                            "Regionen und Machtverschiebungen auf Karten sichtbar werden. "
+                            "Verwende bei geeigneten Experimenten das Preset 'doppelspalt'. "
                             "Kennzeichne vereinfachte Modelle als schematisch."
                         )
                     if "vision" in distribution.engines:
