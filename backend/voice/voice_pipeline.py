@@ -2989,14 +2989,13 @@ class VoicePipeline:
             text = self._vorlesung.fortsetzen()
             vorlesungszug = bool(text)
         elif self._vorlesung.aktiv:
-            # Auch waehrend einer laufenden Vorlesung muessen echte Fragen
-            # beantwortet werden. Die fruehere Fassung hat jede Wortmeldung
-            # nur im Lernstand gespeichert und sofort den alten Vortrag
-            # fortgesetzt - dadurch gingen Rueckfragen zu einem neuen Thema
-            # verloren. Die Sitzung bleibt aktiv; _respond beantwortet die
-            # Aeusserung als normalen Gespraechszug. Nur Start/Fortsetzen
-            # erzeugen wieder einen automatischen Vorlesungsabschnitt.
-            self._vorlesung.benutzer_unterbricht(text)
+            # Eine Benutzerfrage unterbricht den Vortrag wirklich: sonst
+            # wuerde die alte Vorlesung nach der Antwort automatisch
+            # fortgesetzt und ihr Thema weiter als Gespraechskontext gelten.
+            # Pausieren behaelt den Fortschritt; die Frage laeuft danach als
+            # normale Unterhaltung. Fortsetzung erfolgt erst auf Zuruf.
+            self._vorlesung_timer_abbrechen()
+            self._vorlesung.pausieren()
 
         if self._is_dismissal(text):
             # Ruhe ist mehr als Schlaf: Bei freier Ansprache wuerde die
