@@ -226,7 +226,7 @@ def _punkte_html(punkte: tuple[str, ...]) -> str:
     return f"<ul>{zeilen}</ul>"
 
 
-def _animation_html(kennung: str) -> str:
+def _animation_html(kennung: str, punkte: tuple[str, ...] = ()) -> str:
     """Liefert lokale, barrierearme und fachlich beschriftete Animationen."""
     if kennung == "doppelspalt":
         return """<div class='wissenschafts-animation'><style>
@@ -253,16 +253,23 @@ def _animation_html(kennung: str) -> str:
         <text x='520' y='40' fill='#93a4bd' text-anchor='middle' font-size='16'>Überlagerung der Wahrscheinlichkeitsamplituden</text>
         </svg><p>Modell: Einzelne Treffer erscheinen punktförmig; erst viele Ereignisse ergeben die Interferenzverteilung. Die Wellenfronten und Trefferbahnen sind schematisch, nicht maßstabsgetreu.</p></div></div>"""
     if kennung == "zeitstrahl":
+        stationen = [html.escape(" ".join(str(p).split())) for p in punkte if str(p).strip()][:4]
+        stationen += ["Ausgangslage", "Entwicklung", "Wendepunkt", "Folgen"][len(stationen):]
+        punkte_html = "".join(
+            f"<div class='punkt'><div class='linie'><i></i></div><strong>{titel}</strong></div>"
+            for titel in stationen
+        )
         return """<div class='wissenschafts-animation'><style>
         .zt{display:flex;align-items:stretch;gap:clamp(6px,2vw,18px);margin:2rem 0;padding:clamp(12px,2vw,24px);background:#101b2b;border-radius:16px;color:#e8eef7;overflow:hidden}
         .zt .punkt{position:relative;flex:1;min-width:0;text-align:center;opacity:0;animation:auftauchen .8s ease-out forwards}
         .zt .punkt:nth-child(2){animation-delay:.8s}.zt .punkt:nth-child(3){animation-delay:1.6s}.zt .punkt:nth-child(4){animation-delay:2.4s}
         .zt .linie{height:3px;background:#45617e;margin:8px 0 14px;position:relative}
         .zt i{display:block;width:18px;height:18px;border-radius:50%;background:#66c2ff;margin:-9px auto 0;box-shadow:0 0 18px #66c2ff}
-        .zt strong{display:block;font-size:clamp(12px,2vw,17px);margin-top:10px}
+        .zt strong{display:block;font-size:clamp(12px,2vw,17px);margin-top:10px;overflow-wrap:anywhere}
         @keyframes auftauchen{from{opacity:0;transform:translateY(16px)}to{opacity:1;transform:translateY(0)}}
         @media(prefers-reduced-motion:reduce){.zt .punkt{animation:none;opacity:1}}
-        </style><div class='zt'><div class='punkt'><div class='linie'><i></i></div><strong>Ausgangslage</strong></div><div class='punkt'><div class='linie'><i></i></div><strong>Entwicklung</strong></div><div class='punkt'><div class='linie'><i></i></div><strong>Wendepunkt</strong></div><div class='punkt'><div class='linie'><i></i></div><strong>Folgen</strong></div></div></div>"""
+        </style><div class='zt'>__PUNKTE__</div></div>""".replace("__PUNKTE__", punkte_html)
+
     return ""
 
 
@@ -271,7 +278,7 @@ def _folie_html(folie: Folie, nummer: int) -> str:
     teile: list[str] = []
     bild = _bild_einbetten(folie.bild)
     figur = ""
-    animation = _animation_html(folie.animation) if folie.animation else ""
+    animation = _animation_html(folie.animation, folie.punkte) if folie.animation else ""
     if bild:
         nachweis = (
             f"<figcaption>{html.escape(folie.bildnachweis)}</figcaption>"
