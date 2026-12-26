@@ -71,12 +71,24 @@ class AgentRegistry:
         if agent is None:
             return {"agent": name, "passed": False, "message": "Agent ist nicht registriert."}
 
-        # Agenten, die ein Sprachmodell benötigen, werden ohne Netzanfrage
-        # geprüft: Es wird lediglich die Schnittstelle validiert.
-        if agent.requires_llm:
+        # LLM-Agenten pruefen den echten Modellzugriff, jedoch ausschliesslich
+        # ueber Provider, die nachweislich kostenlos oder lokal sind.
+        if agent.requires_llm and callable(getattr(agent, "self_test", None)):
+            probe = await agent.self_test()
+            passed = bool(probe.get("passed"))
+            message = str(probe.get("message", "Modelltest ohne Meldung."))
+            report = {"agent": name, "passed": passed, "message": message}
+            for key in ("provider", "model"):
+                if probe.get(key):
+                    report[key] = probe[key]
+            if passed:
+                with self._lock:
+                    self._tested.add(name)
+            return report
+        elif agent.requires_llm:
             passed = bool(agent.system_prompt) and bool(agent.capabilities)
             message = (
-                "Schnittstelle, Prompt und Fähigkeiten sind vorhanden; der Modellaufruf wird erst bei einer echten Aufgabe geprüft."
+                "Schnittstelle, Prompt und Fähigkeiten sind vorhanden; kein echter Modelltest verfügbar."
                 if passed
                 else "Prompt oder Fähigkeiten fehlen."
             )
