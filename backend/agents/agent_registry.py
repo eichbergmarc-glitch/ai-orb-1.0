@@ -103,6 +103,16 @@ class AgentRegistry:
 
         return {"agent": name, "passed": passed, "message": message}
 
+    def restore_tested(self, reports: list[dict[str, Any]]) -> None:
+        """Stellt die bereits für denselben Quellstand geprüften Agenten wieder her."""
+        passed = {
+            str(report.get("agent", ""))
+            for report in reports
+            if report.get("passed") and report.get("agent")
+        }
+        with self._lock:
+            self._tested.update(passed)
+
     def is_tested(self, name: str) -> bool:
         """Ob ein Agent den Selbsttest bestanden hat."""
 
