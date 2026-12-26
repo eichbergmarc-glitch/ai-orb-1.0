@@ -281,7 +281,7 @@ class CognitiveCore:
                 {"thema": (lernlauf.group(1) or "").strip()}
             )
             response = CognitiveResponse(
-                response=tool_result.message,
+                response=tool_result.output if tool_result.ok else tool_result.error,
                 intent="research",
                 used_llm=False,
                 engines=["research"],
