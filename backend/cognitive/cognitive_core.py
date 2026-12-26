@@ -21,6 +21,7 @@ Alle Module arbeiten asynchron; die Oberfläche wird niemals blockiert.
 
 from __future__ import annotations
 
+import re
 import time
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass, field
