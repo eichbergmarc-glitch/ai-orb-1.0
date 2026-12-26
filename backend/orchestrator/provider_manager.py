@@ -850,12 +850,28 @@ class ProviderManager:
             return
         yield
 
+    def _is_free_provider(self, name: str) -> bool:
+        """Nur nachweislich kostenlose Provider fuer Subagenten zulassen."""
+        provider = self._providers.get(name)
+        if provider is None:
+            return False
+        if bool(getattr(provider, "is_local", False)):
+            return True
+        model = str(getattr(provider, "model", "") or "").strip().lower()
+        settings = getattr(provider, "settings", {}) or {}
+        return (
+            model == "openrouter/free"
+            or model.endswith(":free")
+            or bool(settings.get("free_tier", False))
+        )
+
     def _provider_order(
         self,
         preferred: str | None = None,
         *,
         fast_dialog: bool = False,
         kategorie: str = "",
+        free_only: bool = False,
     ) -> list[str]:
         """Baut die Reihenfolge fuer eine Anfrage.
 
@@ -936,7 +952,10 @@ class ProviderManager:
         # Die gestoerten kommen ans Ende und nicht in den Papierkorb: Der
         # Gesundheitsvermerk kann veraltet sein, und lieber ein spaeter
         # Versuch als gar keine Antwort.
-        return order + nachrangig
+        result = order + nachrangig
+        if free_only:
+            result = [name for name in result if self._is_free_provider(name)]
+        return result
 
     def _lokal_uebernimmt(self, kategorie: str, *, wurf: int | None = None) -> str:
         """Ob das lokale Modell diese Anfrage bearbeiten soll.
@@ -1183,6 +1202,7 @@ class ProviderManager:
         max_tokens: int | None = None,
         preferred: str | None = None,
         kategorie: str = "",
+        free_only: bool = False,
     ) -> ProviderResponse:
         """Führt eine Chat-Anfrage über den aktiven (oder gewünschten) Provider aus.
 
@@ -1206,10 +1226,14 @@ class ProviderManager:
             preferred,
             fast_dialog=self._is_fast_dialog(max_tokens),
             kategorie=kategorie,
+            free_only=free_only,
         )
 
         if not order:
-            raise ProviderError("Kein KI-Provider konfiguriert.")
+            raise ProviderError(
+                "Kein kostenloser KI-Provider ist verfügbar."
+                if free_only else "Kein KI-Provider konfiguriert."
+            )
 
         last_error: Exception | None = None
         for name in order:
