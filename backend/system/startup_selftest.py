@@ -299,7 +299,7 @@ class StartupSelfTest:
             except Exception:
                 continue
         checks.append({
-            "name": "Kostenlose Modellrouten",
+            "name": "Kostenlose Modellprovider konfiguriert",
             "passed": bool(free_providers),
             "detail": ", ".join(free_providers) if free_providers
                 else "Kein lokaler oder ausdrücklich kostenloser Cloud-Provider konfiguriert.",
