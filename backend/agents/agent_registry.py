@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import asyncio
 import threading
+import time
 from typing import Any
 
 from backend.agents.base_agent import AgentTask, BaseAgent
@@ -75,8 +76,17 @@ class AgentRegistry:
         # LLM-Agenten pruefen den echten Modellzugriff, jedoch ausschliesslich
         # ueber Provider, die nachweislich kostenlos oder lokal sind.
         if callable(getattr(agent, "self_test", None)):
+            timeout = float(getattr(agent, "self_test_timeout", 30.0))
+            started = time.monotonic()
             try:
-                probe = await asyncio.wait_for(agent.self_test(), timeout=30.0)
+                probe = await asyncio.wait_for(agent.self_test(), timeout=timeout)
+            except asyncio.TimeoutError:
+                logger.warning("Selbsttest des Agenten '%s' nach %.1f s abgebrochen.", name, timeout)
+                probe = {
+                    "passed": False,
+                    "message": f"Timeout nach {timeout:.0f} Sekunden.",
+                    "timeout_seconds": timeout,
+                }
             except Exception as error:  # noqa: BLE001 - ein Agent darf den Gesamtbericht nicht abbrechen.
                 logger.exception("Selbsttest des Agenten '%s' fehlgeschlagen.", name)
                 probe = {
@@ -85,8 +95,17 @@ class AgentRegistry:
                 }
             passed = bool(probe.get("passed"))
             message = str(probe.get("message", "Modelltest ohne Meldung."))
-            report = {"agent": name, "passed": passed, "message": message}
-            for key in ("provider", "model", "sources", "content_chars", "configured", "authenticated", "topic_extraction"):
+            report = {
+                "agent": name,
+                "passed": passed,
+                "message": message,
+                "duration_seconds": round(time.monotonic() - started, 2),
+            }
+            for key in (
+                "provider", "model", "sources", "content_chars",
+                "configured", "authenticated", "topic_extraction",
+                "source_systems", "retrieval_errors", "timeout_seconds",
+            ):
                 if probe.get(key) is not None:
                     report[key] = probe[key]
             if passed:
