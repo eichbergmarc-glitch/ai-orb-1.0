@@ -1063,8 +1063,17 @@ class ToolEngine:
         if any(w in knapp for w in ("merk", "wissen", "lern", "studium", "vorlesung")):
             dazu(
                 "wissen_merken", "wissen_zeigen", "wissen_aneignen",
-                "studium_starten", "lernstand_zeigen", "vorlesung_erstellen",
+                "studium_starten", "lernstand_zeigen",
             )
+        # Eine normale mündliche Vorlesung ist kein Dokumentauftrag.
+        # Das Schreibwerkzeug wird nur bei ausdrücklich schriftlicher
+        # Ausgabe angeboten, damit es nicht bei jeder Vorlesungsbitte
+        # versehentlich ein neues Dokument anlegt.
+        if "vorlesung" in knapp and any(w in knapp for w in (
+            "schriftlich", "dokument", "skript", "datei", "word", "pdf",
+            "export", "ausarbeitung",
+        )):
+            dazu("vorlesung_erstellen")
         # Folien sind ein eigenes sichtbares Werkzeug. Es muss dem Modell
         # bei Vorlesungen und ausdruecklichen Praesentationswuenschen angeboten
         # werden; sonst kann der Visualisierungsagent nur einen Plan liefern.
