@@ -2069,6 +2069,11 @@ class Runtime:
                     ausgabe_pc=ausgabe_pc,
                 )
             if befehl == "start":
+                # Auch beim Start über Handy/iPad darf kein alter Folgeabschnitt
+                # nach dem Themenwechsel weiterlaufen.
+                timer_abbrechen = getattr(self.voice, "_vorlesung_timer_abbrechen", None)
+                if callable(timer_abbrechen):
+                    timer_abbrechen()
                 auftrag_text = vorlesung.starten(frage)
             elif befehl == "fortsetzen":
                 auftrag_text = vorlesung.fortsetzen() or frage
