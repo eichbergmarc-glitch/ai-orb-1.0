@@ -130,6 +130,7 @@ class CognitiveCore:
         self._topics: Any | None = None
         self._providers = provider_manager
         self._orchestrator = orchestrator
+        self._agents: Any | None = None
 
         # Der Professor als Blickwinkel auf den Hauptweg.
         #
@@ -191,6 +192,10 @@ class CognitiveCore:
 
         self._register_transparency_handlers()
         logger.info("Cognitive Core initialisiert.")
+
+    def attach_agents(self, manager: Any) -> None:
+        """Bindet das Agententeam nach dessen Initialisierung an."""
+        self._agents = manager
 
     # --- Hauptablauf --------------------------------------------------------
 
@@ -352,7 +357,39 @@ class CognitiveCore:
             self.reasoning.finish(reasoning, successful=True)
             return response
 
-        # 6. Ausführen (über den v2-Orchestrator, der Modul oder Modell wählt).
+        # 6. Spezialisierte Teilagenten zuerst arbeiten lassen. Ihre Ergebnisse
+        # werden als Arbeitsmaterial an den zentralen Orchestrator übergeben;
+        # dieser bleibt für die Antwort und freigegebene Werkzeuge zuständig.
+        if self._agents is not None and any(
+            engine in {"news", "document"} for engine in distribution.engines
+        ):
+            try:
+                agent_result = await self._agents.handle(
+                    distribution,
+                    text=text,
+                    context=self._compose_extra_context(context),
+                    project_id=project_id,
+                )
+                if agent_result.answer.text.strip():
+                    extra_context += (
+                        "\n\nErgebnis der zuständigen Fachagenten:\n"
+                        + agent_result.answer.text
+                    )
+                    if agent_result.answer.sources:
+                        extra_context += "\n\nQuellen der Fachagenten:\n" + "\n".join(
+                            f"- {source.get('title', 'Quelle')}: {source.get('url', '')}"
+                            for source in agent_result.answer.sources
+                        )
+                    if "document" in distribution.engines:
+                        extra_context += (
+                            "\n\nDOKUMENTENAUFTRAG: Verwende den oben erzeugten "
+                            "vollständigen Dokumentinhalt unverändert als Grundlage "
+                            "für die vom Benutzer gewünschte Word-/PDF-Datei. "
+                            "Rufe das passende freigegebene Dateierstellungswerkzeug auf."
+                        )
+            except Exception:  # noqa: BLE001 - Spezialagenten dürfen den Hauptweg nicht stoppen.
+                logger.exception("Spezialisierter Agent fehlgeschlagen; Hauptweg übernimmt.")
+                # 6. Ausführen (über den v2-Orchestrator, der Modul oder Modell wählt).
         extra_context = self._compose_extra_context(context)
 
         # Den Professor fragen, ob er übernimmt. Tut er es, steht sein
