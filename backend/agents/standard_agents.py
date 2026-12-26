@@ -236,6 +236,23 @@ class ResearchAgent(LlmAgent):
         result.confidence = "hoch" if len(result.sources) >= 3 else "mittel"
         return result
 
+    async def self_test(self) -> dict[str, Any]:
+        probe = await self.handle(AgentTask(
+            text="Wissenschaftliche Fachliteratur zur Oral History",
+            metadata={"selftest": True},
+        ))
+        return {
+            "passed": bool(probe.success and probe.sources),
+            "message": (
+                f"Fachrecherche lieferte {len(probe.sources)} Quellen."
+                if probe.success and probe.sources
+                else f"Fachrecherche fehlgeschlagen: {probe.error or 'keine Quellen'}"
+            ),
+            "provider": probe.data.get("provider"),
+            "model": probe.data.get("model"),
+            "sources": len(probe.sources),
+        }
+
 
 class HistoryAgent(LlmAgent):
     """Verantwortlich für die akademischen Lehrfelder des Orb."""
@@ -539,6 +556,36 @@ class DocumentAgent(LlmAgent):
     )
 
 
+    async def self_test(self) -> dict[str, Any]:
+        try:
+            response = await self._providers.chat(
+                [
+                    ChatMessage(role="system", content=self.system_prompt),
+                    ChatMessage(
+                        role="user",
+                        content=(
+                            "Schreibe eine kurze, sachliche Mini-Zusammenfassung "
+                            "des Buches 'Die Verwandlung' mit mindestens drei "
+                            "inhaltlichen Sätzen. Keine Ankündigung."
+                        ),
+                    ),
+                ],
+                preferred=self.bevorzugtes_modell or None,
+                max_tokens=220,
+                free_only=True,
+            )
+            length = len(str(response.text or "").strip())
+            return {
+                "passed": length >= 120,
+                "message": f"Dokumenten-Agent erzeugte {length} Zeichen Inhalt.",
+                "provider": response.provider,
+                "model": response.model,
+                "content_chars": length,
+            }
+        except Exception as error:  # noqa: BLE001
+            return {"passed": False, "message": f"Dokumententest fehlgeschlagen: {error}"}
+
+
 class NewsAgent(LlmAgent):
     """Recherchiert aktuelle Nachrichten aus RSS-Quellen und GDELT."""
 
@@ -637,6 +684,23 @@ class NewsAgent(LlmAgent):
         result.confidence = "hoch" if len(unique) >= 3 else "mittel"
         return result
 
+    async def self_test(self) -> dict[str, Any]:
+        probe = await self.handle(AgentTask(
+            text="aktuelle Nachrichten",
+            metadata={"selftest": True},
+        ))
+        return {
+            "passed": bool(probe.success and probe.sources),
+            "message": (
+                f"Nachrichtenrecherche lieferte {len(probe.sources)} Quellen."
+                if probe.success and probe.sources
+                else f"Nachrichtenrecherche fehlgeschlagen: {probe.error or 'keine Quellen'}"
+            ),
+            "provider": probe.data.get("provider"),
+            "model": probe.data.get("model"),
+            "sources": len(probe.sources),
+        }
+
 
 class VisualizationAgent(LlmAgent):
     """Plant fachlich korrekte, anschauliche Animationen und Präsentationsfolien."""
@@ -665,6 +729,39 @@ class VisualizationAgent(LlmAgent):
         "öffnet Synapse anschließend mit folien_zeigen und übergibt das konkrete "
         "Vorlesungsthema im Parameter 'thema'."
     )
+
+
+    async def self_test(self) -> dict[str, Any]:
+        try:
+            response = await self._providers.chat(
+                [
+                    ChatMessage(role="system", content=self.system_prompt),
+                    ChatMessage(
+                        role="user",
+                        content=(
+                            "Plane genau eine Folie zum Thema Dekolonisierung. "
+                            "Gib Titel, drei Stichpunkte und animation='zeitstrahl' aus."
+                        ),
+                    ),
+                ],
+                preferred=self.bevorzugtes_modell or None,
+                max_tokens=180,
+                free_only=True,
+            )
+            answer = str(response.text or "").strip()
+            valid = len(answer) >= 80 and "zeitstrahl" in answer.casefold()
+            return {
+                "passed": valid,
+                "message": (
+                    "Visualisierungs-Agent lieferte einen Zeitachsen-Plan."
+                    if valid else "Visualisierungs-Agent lieferte keinen verwendbaren Zeitachsen-Plan."
+                ),
+                "provider": response.provider,
+                "model": response.model,
+                "content_chars": len(answer),
+            }
+        except Exception as error:  # noqa: BLE001
+            return {"passed": False, "message": f"Visualisierungstest fehlgeschlagen: {error}"}
 
 
 class EvolutionAgent(BaseAgent):
