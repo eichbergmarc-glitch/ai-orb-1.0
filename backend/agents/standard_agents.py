@@ -40,6 +40,15 @@ class LlmAgent(BaseAgent):
         super().__init__()
         self._providers = provider_manager
 
+    def _preferred_provider(self) -> str | None:
+        preferred = self.bevorzugtes_modell or None
+        if bool(getattr(self._providers, "local_routing_active", False)):
+            local_selector = getattr(self._providers, "local_provider_for", None)
+            preferred = self.lokales_modell or (
+                local_selector("main") if callable(local_selector) else preferred
+            )
+        return preferred
+
     async def handle(self, task: AgentTask) -> AgentResult:
         """Stellt die Aufgabe mit dem agenteneigenen Systemprompt an das Modell."""
 
@@ -49,15 +58,9 @@ class LlmAgent(BaseAgent):
         messages.append(ChatMessage(role="user", content=task.text))
 
         try:
-            preferred = self.bevorzugtes_modell or None
-            if bool(getattr(self._providers, "local_routing_active", False)):
-                local_selector = getattr(self._providers, "local_provider_for", None)
-                preferred = self.lokales_modell or (
-                    local_selector("main") if callable(local_selector) else preferred
-                )
             response = await self._providers.chat(
                 messages,
-                preferred=preferred,
+                preferred=self._preferred_provider(),
                 free_only=True,
                 max_tokens=48 if task.metadata.get("selftest") else None,
             )
@@ -84,7 +87,7 @@ class LlmAgent(BaseAgent):
                     ChatMessage(role="system", content=self.system_prompt),
                     ChatMessage(role="user", content="Antworte mit genau: TEST OK"),
                 ],
-                preferred=self.bevorzugtes_modell or None,
+                preferred=self._preferred_provider(),
                 max_tokens=48,
                 free_only=True,
             )
@@ -574,7 +577,7 @@ class DocumentAgent(LlmAgent):
                         ),
                     ),
                 ],
-                preferred=self.bevorzugtes_modell or None,
+                preferred=self._preferred_provider(),
                 max_tokens=220,
                 free_only=True,
             )
@@ -748,7 +751,7 @@ class VisualizationAgent(LlmAgent):
                         ),
                     ),
                 ],
-                preferred=self.bevorzugtes_modell or None,
+                preferred=self._preferred_provider(),
                 max_tokens=180,
                 free_only=True,
             )
